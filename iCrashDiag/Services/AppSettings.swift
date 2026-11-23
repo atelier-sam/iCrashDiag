@@ -64,7 +64,9 @@ final class AppSettings {
         self.notifyOnDeviceConnect = defaults.object(forKey: "notifyOnDeviceConnect") as? Bool ?? true
         self.notifyOnAnalysisComplete = defaults.object(forKey: "notifyOnAnalysisComplete") as? Bool ?? true
         self.usbPollingEnabled     = defaults.object(forKey: "usbPollingEnabled") as? Bool ?? true
-        self.autoCaptureLogs       = defaults.object(forKey: "autoCaptureLogs") as? Bool ?? false
+        // On by default (Sam, 2026-11-23): a plugged, trusted iPhone is read at once — the app
+        // is there to say whether it has a problem.
+        self.autoCaptureLogs       = defaults.object(forKey: "autoCaptureLogs") as? Bool ?? true
         self.exportIncludeRawBody  = defaults.object(forKey: "exportIncludeRawBody") as? Bool ?? false
         self.lastSeenVersion               = defaults.string(forKey: "lastSeenVersion") ?? ""
         self.notificationPermissionAsked   = defaults.object(forKey: "notificationPermissionAsked") as? Bool ?? false
