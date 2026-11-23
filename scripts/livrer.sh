@@ -16,7 +16,10 @@
 #      swift build, swift test (dont ChangelogTests : la version a ses notes ; KnowledgeBaseTests :
 #      le miroir `knowledge/` est identique), make-app.sh release (signature vérifiée,
 #      check-app-bundle), version et révision lues DANS l'app construite ;
-#   4. `main` avancé en avance rapide sur ce commit, tag annoté ; archive .zip + sha256 + notes ;
+#   4. archive .zip + sha256 + notes + `portes.ok` (le sha dont les portes sont passées) écrits
+#      et vérifiés D'ABORD, puis seulement `main` avancé en avance rapide et tag annoté : un
+#      disque plein ne laisse jamais un tag sans archive. Tout échec entre ces références et la
+#      fin (push confirmé, ou preuve de l'installation en --sans-publier) les défait ;
 #   5. push ATOMIQUE de l'empreinte et du tag (`--atomic`) ; refusé → le script défait le tag
 #      et ramène `main` sur l'empreinte d'AVANT (jamais `origin/main` : ça effacerait des
 #      commits locaux non publiés) ;
@@ -36,7 +39,9 @@
 #   scripts/livrer.sh                 # tout
 #   scripts/livrer.sh --essai         # étapes 0-3 dans un worktree jetable ; rien n'est écrit
 #   scripts/livrer.sh --sans-publier  # étapes 0-4, 7, 8 : livré et installé ici, rien poussé
-#   scripts/livrer.sh --publier       # HEAD porte DÉJÀ un tag de version local : étapes 5-6
+#   scripts/livrer.sh --publier       # HEAD porte DÉJÀ un tag de version local : étapes 5-6,
+#                                     # seulement si `portes.ok` de CE tag nomme HEAD et que
+#                                     # l'archive se vérifie (un tag posé à la main ne passe pas)
 #   scripts/livrer.sh --verifier      # étape 8 seule : l'app installée = livraison.json = tag ?
 #   ICD_LIVRAISON est posée par ce script juste avant le push : `infra/hooks/pre-push` refuse
 #   toute poussée vers main / v* sans elle.
@@ -65,6 +70,36 @@ APP_INSTALLEE="${LIVRER_APP_INSTALLEE:-/Applications/iCrashDiag.app}"
 SORTIES="${LIVRER_SORTIES:-$HOME/.icrashdiag/livraisons}"
 JOURNAL="${LIVRER_JOURNAL:-$HOME/.icrashdiag/livraison.json}"
 plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null || true; }
+
+# `avant` : l'empreinte de main AVANT que l'étape 4 pose ses références (vide tant qu'elles ne
+# sont pas posées). `acquis` : 1 une fois la livraison hors d'atteinte d'un défaire (push
+# confirmé, ou preuve de l'installation en --sans-publier). Lus par le piège de sortie.
+avant=""
+acquis=0
+wt=""
+
+# Défini AVANT l'étape 4 : le piège de sortie l'appelle dès qu'elle a posé ses références.
+# Revient sur l'empreinte d'AVANT, jamais sur origin/main (des commits locaux non publiés
+# sont permis et seraient effacés).
+defaire() {
+  [ -n "$avant" ] || return 0
+  jaune "défait : tag $tag supprimé, main ramené sur $avant"
+  git tag -d "$tag" >/dev/null 2>&1 || true
+  git reset --quiet --keep "$avant" || true
+  avant=""                                         # idempotent : le piège de sortie repasse ici
+}
+
+# Ce qui prouve, à --publier, que les portes ont tourné sur le sha du tag : écrit par l'étape 4
+# APRÈS les portes, relu ici. Garde contre l'erreur (un tag posé à la main), pas contre un
+# faussaire : le fichier est local et lisible.
+preuve_des_portes() { # $1 = tag ; $2 = sha attendu
+  local s="$SORTIES/$1" lu
+  [ -r "$s/portes.ok" ] || rouge "--publier : aucune preuve des portes pour $1 ($s/portes.ok) — livrer par --sans-publier d'abord"
+  lu=$(awk 'NR==1 {print $1}' "$s/portes.ok")
+  [ "$lu" = "$2" ] || rouge "--publier : les portes de $1 ont tourné sur « $lu », le tag désigne $2"
+  [ -s "$s/notes.md" ] || rouge "--publier : notes absentes ou vides ($s/notes.md)"
+  ( cd "$s" && shasum -a 256 -c "iCrashDiag-${1#v}.zip.sha256" >/dev/null ) || rouge "--publier : l'archive de $1 ne correspond plus à son sha256"
+}
 
 # ── 8. LA PREUVE (aussi seule, par --verifier) ───────────────────────────────────────
 prouver() { # $1 = tag attendu ; $2 = sha attendu
@@ -101,7 +136,9 @@ vert "main, arbre propre, hooks actifs, validateur éprouvé"
 if [ "$mode" = "--publier" ]; then
   tag=$(git describe --exact-match --tags --match 'v[0-9]*' HEAD 2>/dev/null) || rouge "--publier : HEAD ne porte aucun tag de version"
   sha=$(git rev-parse HEAD)
-  avant=""
+  [ "$(git cat-file -t "refs/tags/$tag")" = tag ] || rouge "--publier : $tag n'est pas un tag annoté (posé à la main ?)"
+  preuve_des_portes "$tag" "$sha"
+  vert "portes de $tag prouvées sur $sha, archive vérifiée"
 else
   if [ "$mode" != "--essai" ]; then
     git fetch --quiet origin main || rouge "fetch d'origin impossible : la divergence ne peut pas être vérifiée"
@@ -122,8 +159,15 @@ else
   # ── 2. COMMIT DE LIVRAISON, DANS UN WORKTREE ──────────────────────────────────────
   etape "2. commit de livraison (worktree détaché)"
   wt="$(mktemp -d "${TMPDIR:-/tmp}/icd-livraison.XXXXXX")"
-  nettoyer() { git worktree remove --force "$wt" >/dev/null 2>&1 || true; }
-  trap nettoyer EXIT
+  # Journaux des portes HORS du worktree : `worktree remove --force` les emporterait, et le
+  # message rouge pointerait vers un fichier disparu.
+  journaux="$(mktemp -d "${TMPDIR:-/tmp}/icd-portes.XXXXXX")"
+  a_la_sortie() {
+    # Une sortie (rouge, interruption) entre la pose des références et l'acquis les défait.
+    if [ -n "$avant" ] && [ "$acquis" = 0 ]; then defaire; fi
+    [ -z "$wt" ] || git worktree remove --force "$wt" >/dev/null 2>&1 || true
+  }
+  trap a_la_sortie EXIT
   git worktree add --quiet --detach "$wt" HEAD
   (
     cd "$wt"
@@ -143,10 +187,17 @@ EOF
 
   # ── 3. PORTES SUR CE COMMIT ───────────────────────────────────────────────────────
   etape "3. portes sur $sha"
-  ( cd "$wt" && swift build 2>&1 | tail -3 ) || rouge "porte swift build"
-  ( cd "$wt" && swift test 2>&1 | tee "$wt/.portes-tests.log" | grep -E "✘|error:|Test run with" | tail -15
-    grep -q "Test run with .* passed" "$wt/.portes-tests.log" ) || rouge "porte swift test (journal : $wt/.portes-tests.log)"
-  ( cd "$wt" && bash make-app.sh release >"$wt/.portes-app.log" 2>&1 ) || { tail -20 "$wt/.portes-app.log" >&2; rouge "porte make-app.sh release"; }
+  ( cd "$wt" && swift build >"$journaux/build.log" 2>&1 ) || { tail -20 "$journaux/build.log" >&2; rouge "porte swift build (journal : $journaux/build.log)"; }
+  tail -1 "$journaux/build.log"
+  # Le CODE DE SORTIE de swift test décide, le résumé ne fait qu'afficher. WHY : la porte
+  # était le statut d'un `grep -q` final sur le journal, et un « Test run with … passed »
+  # d'une bibliothèque de tests laissait passer l'échec de l'autre (XCTest et Swift Testing
+  # impriment chacun le leur). Revue Codex du 2026-11-23.
+  if ( cd "$wt" && swift test >"$journaux/tests.log" 2>&1 ); then statut_tests=0; else statut_tests=$?; fi
+  grep -E "✘|error:|Test run with|Executed [0-9]+ tests?" "$journaux/tests.log" | tail -15 || true
+  [ "$statut_tests" -eq 0 ] || rouge "porte swift test : code $statut_tests (journal : $journaux/tests.log)"
+  grep -q "Test run with .* passed" "$journaux/tests.log" || rouge "porte swift test : aucun résumé de réussite (journal : $journaux/tests.log)"
+  ( cd "$wt" && bash make-app.sh release >"$journaux/app.log" 2>&1 ) || { tail -20 "$journaux/app.log" >&2; rouge "porte make-app.sh release (journal : $journaux/app.log)"; }
   [ "$(plist "$wt/iCrashDiag.app/Contents/Info.plist" CFBundleShortVersionString)" = "$version" ] || rouge "l'app construite ne dit pas $version"
   [ "$(plist "$wt/iCrashDiag.app/Contents/Info.plist" ICDGitRevision)" = "$sha" ] || rouge "l'app construite ne porte pas la révision $sha"
   vert "build, tests, app release signée et vérifiée, version et révision cuites"
@@ -158,25 +209,24 @@ EOF
     exit 0
   fi
 
-  # ── 4. MAIN, TAG, ARCHIVE ─────────────────────────────────────────────────────────
-  etape "4. main, tag, archive"
+  # ── 4. ARCHIVE, PUIS MAIN ET TAG ──────────────────────────────────────────────────
+  # Les artefacts D'ABORD, vérifiés : une archive qui échoue (disque plein) ne laisse ni tag
+  # ni main avancé, et la relance refait tout. Revue Codex du 2026-11-23.
+  etape "4. archive, puis main et tag"
+  sortie="$SORTIES/$tag"
+  rm -f "$sortie/portes.ok"                       # une preuve d'une tentative précédente ne vaut rien ici
+  mkdir -p "$sortie"
+  ditto -c -k --keepParent "$wt/iCrashDiag.app" "$sortie/iCrashDiag-$version.zip" || rouge "archive impossible"
+  ( cd "$sortie" && shasum -a 256 "iCrashDiag-$version.zip" > "iCrashDiag-$version.zip.sha256" \
+      && shasum -a 256 -c "iCrashDiag-$version.zip.sha256" >/dev/null ) || rouge "sha256 de l'archive impossible ou faux"
+  ( cd "$wt" && bash scripts/generer-changelog.sh "$tag" --notes ) > "$sortie/notes.md" || rouge "notes impossibles"
+  [ -s "$sortie/notes.md" ] || rouge "notes vides"
+  printf '%s %s %s\n' "$sha" "$tag" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$sortie/portes.ok"
   avant=$(git rev-parse HEAD)
   git merge --quiet --ff-only "$sha" || rouge "avance rapide de main impossible"
-  git tag -a "$tag" "$sha" -m "$tag"
-  sortie="$SORTIES/$tag"
-  mkdir -p "$sortie"
-  ditto -c -k --keepParent "$wt/iCrashDiag.app" "$sortie/iCrashDiag-$version.zip"
-  ( cd "$sortie" && shasum -a 256 "iCrashDiag-$version.zip" > "iCrashDiag-$version.zip.sha256" )
-  bash scripts/generer-changelog.sh "$tag" --notes > "$sortie/notes.md"
-  vert "main → $sha, tag $tag, archive $sortie/iCrashDiag-$version.zip"
+  git tag -a "$tag" "$sha" -m "$tag" || rouge "tag $tag impossible"
+  vert "archive $sortie/iCrashDiag-$version.zip vérifiée ; main → $sha, tag $tag"
 fi
-
-defaire() {
-  [ -n "$avant" ] || return 0
-  jaune "défait : tag $tag supprimé, main ramené sur $avant"
-  git tag -d "$tag" >/dev/null 2>&1 || true
-  git reset --quiet --keep "$avant" || true
-}
 
 # ── 5-6. PUBLICATION ──────────────────────────────────────────────────────────────────
 if [ "$mode" = complet ] || [ "$mode" = "--publier" ]; then
@@ -185,6 +235,7 @@ if [ "$mode" = complet ] || [ "$mode" = "--publier" ]; then
     defaire
     rouge "push refusé : rien n'est publié"
   fi
+  acquis=1                                         # publié : plus rien ne se défait
   vert "origin : main et $tag publiés"
 
   etape "6. Release"
@@ -209,6 +260,7 @@ if [ "$mode" != "--publier" ]; then
 
   etape "8. preuve"
   prouver "$tag" "$sha"
+  acquis=1
   mkdir -p "$(dirname "$JOURNAL")"
   jq -n --arg tag "$tag" --arg revision "$sha" --arg app "$APP_INSTALLEE" \
         --arg quand "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg archive "$SORTIES/$tag" \
