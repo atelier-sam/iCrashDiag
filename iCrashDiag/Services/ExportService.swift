@@ -18,16 +18,22 @@ struct ExportService: Sendable {
             fmt.dateStyle = .medium
             md += "- **Period**: \(fmt.string(from: dr.start)) — \(fmt.string(from: dr.end))\n"
         }
-        md += "- **Total crashes**: \(report.totalCrashes)"
+        md += "- **Crashes**: \(report.totalCrashes) (\(report.hardwareEvents) hardware)"
         let cats = report.categoryBreakdown.sorted { $0.value > $1.value }
         if !cats.isEmpty {
-            md += " (" + cats.map { "\($0.value) \($0.key)" }.joined(separator: ", ") + ")"
+            md += " — files: " + cats.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
         }
         md += "\n"
+        if report.telemetryCount > 0 {
+            md += "- **Usage telemetry set aside**: \(report.telemetryCount) files (not faults)\n"
+        }
         let verdict = report.overallVerdict
-        md += "- **Verdict**: \(verdict.isHardware ? "HARDWARE ISSUE" : "SOFTWARE / NORMAL") — \(verdict.confidence)% confidence\n\n"
+        md += "- **Verdict**: \(verdict.level.exportLabel) — \(verdict.confidence)% confidence\n\n"
 
-        if let diag = report.dominantDiagnosis, let top = report.topPatterns.first {
+        // The count is the dominant pattern's own, not the first row of topPatterns (which may
+        // be another pattern of the same severity).
+        if let diag = report.dominantDiagnosis,
+           let top = report.topPatterns.first(where: { $0.patternID == diag.patternID }) {
             md += "## Primary Diagnosis\n"
             md += "**\(diag.title)**\n\n"
             md += "\(top.count)/\(report.totalCrashes) crashes — \(diag.component)\n\n"

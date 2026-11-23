@@ -70,11 +70,17 @@ struct AnalysisSession: Identifiable, Codable, Sendable {
         self.topCategory = counts.max(by: { $0.value < $1.value })?.key
     }
 
+    /// Logs per severity, in the severity order, zeros left out.
+    var severityCounts: [(severity: Severity, count: Int)] {
+        [(Severity.critical, criticalCount), (.hardware, hardwareCount), (.software, softwareCount)]
+            .filter { $0.1 > 0 }
+    }
+
+    /// "Hardware 277 · Software 46", in the interface's language (was English whatever the language).
     var severitySummary: String {
-        var parts: [String] = []
-        if criticalCount > 0 { parts.append("\(criticalCount) critical") }
-        if hardwareCount > 0 { parts.append("\(hardwareCount) hardware") }
-        if softwareCount > 0 { parts.append("\(softwareCount) software") }
-        return parts.isEmpty ? "\(crashCount) logs" : parts.joined(separator: ", ")
+        let parts = severityCounts.map { "\($0.severity.displayName) \($0.count)" }
+        return parts.isEmpty
+            ? String(format: NSLocalizedString("%lld logs", bundle: .main, comment: "History line without fault"), crashCount)
+            : parts.joined(separator: " · ")
     }
 }

@@ -22,13 +22,10 @@ actor KnowledgeBaseManager {
     /// Convenience: checks and downloads if newer version found. Returns the update result.
     @discardableResult
     func checkAndUpdate() async -> KBUpdateResult {
-        let bundleVersion: String
-        if let url = Bundle.module.url(forResource: "version", withExtension: "json", subdirectory: "knowledge"),
-           let data = try? Data(contentsOf: url),
-           let file = try? JSONDecoder().decode(VersionFile.self, from: data) {
-            bundleVersion = file.version
-        } else { bundleVersion = "0" }
-        return await checkForUpdates(currentVersion: bundleVersion)
+        // Compare against the KB actually in use (bundled or downloaded, whichever is newer),
+        // not the bundled one alone — otherwise an already-downloaded update is fetched again
+        // at every launch.
+        await checkForUpdates(currentVersion: KnowledgeBase.effectiveVersion)
     }
 
     @discardableResult

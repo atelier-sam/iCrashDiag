@@ -3,18 +3,26 @@ import Foundation
 final class DiagnosisEngine: Sendable {
     let knowledgeBase: KnowledgeBase
 
+    /// Hardware/critical faults from which a fault is called recurring regardless of their share.
+    static let recurringHardwareMinimum = 3
+    /// Share of hardware/critical faults among all faults that makes a hardware verdict on its own.
+    static let hardwareShareThreshold = 0.3
+
     init(knowledgeBase: KnowledgeBase) {
         self.knowledgeBase = knowledgeBase
     }
 
     func diagnose(crash: CrashLog) -> Diagnosis? {
+        // Analytics files describe usage, not a fault: never give them a diagnosis.
+        guard !crash.category.isTelemetry else { return nil }
+
         var searchText = ""
 
-        // Common fields
-        if let ps = crash.panicString { searchText += ps + " " }
-        if !crash.missingSensors.isEmpty {
-            searchText += "Missing sensor: " + crash.missingSensors.joined(separator: ", ") + " "
-        }
+        // Common fields. A panic is matched on its own description only, never on the fixed
+        // header shared by every panic (see PanicText).
+        if let ps = crash.panicString { searchText += PanicText.searchable(ps) + " " }
+        let sensorText = Self.missingSensorText(crash.missingSensors)
+        searchText += sensorText
         if let fs = crash.faultingService { searchText += fs + " " }
         if let gpr = crash.gpuRestartReason { searchText += gpr + " " }
 
@@ -40,20 +48,21 @@ final class DiagnosisEngine: Sendable {
         case .watchdog:
             searchText += "watchdog timeout "
             if let proc = crash.faultingService { searchText += "no successful checkins from \(proc) " }
-        case .kernelPanic, .diskResource, .unknown:
+        case .kernelPanic, .diskResource, .resetRecord, .telemetry, .unknown:
             break
         }
 
-        guard !searchText.isEmpty else { return nil }
-
-        let matches = knowledgeBase.findPatterns(in: searchText)
-        guard let best = matches.max(by: { $0.confidence < $1.confidence }) else { return nil }
+        // A panic that names missing sensors is explained by those sensors: the watchdog timeout
+        // of thermalmonitord that follows is the consequence, not the cause (iFixit kernel-panic
+        // table; repair practice). Without this rule a generic "watchdog timeout" pattern won.
+        let bySensor = sensorText.isEmpty ? nil : knowledgeBase.bestMatch(in: sensorText)
+        guard !searchText.isEmpty, let best = bySensor ?? knowledgeBase.bestMatch(in: searchText) else { return nil }
 
         return Diagnosis(
             patternID: best.id,
             title: best.title,
             severity: Severity(rawValue: best.severity) ?? .informational,
-            component: knowledgeBase.component(for: best.component)?.name ?? best.component,
+            component: knowledgeBase.componentName(for: best.component),
             confidencePercent: best.confidence,
             probabilities: best.probabilities.map { Probability(cause: $0.cause, percent: $0.percent, description: $0.description) },
             repairSteps: best.repairSteps,
@@ -63,81 +72,98 @@ final class DiagnosisEngine: Sendable {
         )
     }
 
+    /// The same logs with every diagnosis recomputed from this engine's knowledge base
+    /// (after an OTA update, or on a session cached with an older one). Telemetry stays undiagnosed.
+    func rediagnosed(_ logs: [CrashLog]) -> [CrashLog] {
+        logs.map { log in
+            var copy = log
+            copy.diagnosis = diagnose(crash: log)
+            return copy
+        }
+    }
+
+    /// Builds the report shown in the overview.
+    ///
+    /// Three populations, never mixed (WHY: see `CrashCategory.countsInVerdict`):
+    /// - telemetry: only counted (`telemetryCount`), nothing else;
+    /// - faults (`CrashLog.countsAsFault`): the only input of the verdict and of `totalCrashes`;
+    /// - other logs (resource excess, reset records, simulated reports, unknown types): listed,
+    ///   never judged.
     func analyzeAll(crashes: [CrashLog]) -> AnalysisReport {
         // Skip re-diagnosis for crashes already diagnosed during streaming
-        var diagnosedCrashes = crashes.map { crash in
+        let diagnosed = crashes.map { crash in
             var c = crash
             if c.diagnosis == nil { c.diagnosis = diagnose(crash: c) }
             return c
         }
 
-        let total = diagnosedCrashes.count
-        let dates = diagnosedCrashes.map(\.timestamp).sorted()
-        let dateRange: DateRange? = (dates.count >= 2) ? DateRange(start: dates[0], end: dates[dates.count - 1]) : nil
+        let telemetryCount = diagnosed.count { $0.category.isTelemetry }
+        let logs = diagnosed.filter { !$0.category.isTelemetry }
+        let faults = logs.filter(\.countsAsFault)
+
+        let dates = logs.map(\.timestamp).sorted()
+        let dateRange: DateRange? = dates.count >= 2 ? DateRange(start: dates[0], end: dates[dates.count - 1]) : nil
 
         var deviceModels: [String: Int] = [:]
-        for c in diagnosedCrashes {
-            let name = c.deviceName ?? c.deviceModel
-            deviceModels[name, default: 0] += 1
+        for c in logs where c.deviceModel != "Unknown" || c.deviceName != nil {
+            deviceModels[c.deviceName ?? c.deviceModel, default: 0] += 1
         }
 
         var osVersions: [String: Int] = [:]
-        for c in diagnosedCrashes { osVersions[c.osVersion, default: 0] += 1 }
+        for c in logs { osVersions[c.osVersion, default: 0] += 1 }
 
         var categoryBreakdown: [String: Int] = [:]
-        for c in diagnosedCrashes { categoryBreakdown[c.category.rawValue, default: 0] += 1 }
+        for c in logs { categoryBreakdown[c.category.rawValue, default: 0] += 1 }
 
-        var patternCounts: [String: (title: String, count: Int, severity: Severity, component: String)] = [:]
-        for c in diagnosedCrashes {
-            if let d = c.diagnosis {
-                if var existing = patternCounts[d.patternID] {
-                    existing.count += 1
-                    patternCounts[d.patternID] = existing
-                } else {
-                    patternCounts[d.patternID] = (d.title, 1, d.severity, d.component)
-                }
-            }
-        }
-        let topPatterns = patternCounts.map { key, val in
-            PatternFrequency(patternID: key, title: val.title, count: val.count, severity: val.severity, component: val.component)
-        }.sorted { $0.count > $1.count }
+        // Patterns are counted over faults only. WHY: 2 simulated SpringBoard reports (process
+        // not killed) were listed as "critical" next to a hardware verdict and contradicted it.
+        let faultPatterns = Self.patternFrequencies(of: faults)
+        let topPatterns = faultPatterns
 
         var sensorFrequency: [String: Int] = [:]
-        for c in diagnosedCrashes {
+        for c in logs {
             for s in c.missingSensors { sensorFrequency[s, default: 0] += 1 }
         }
 
         var serviceFrequency: [String: Int] = [:]
-        for c in diagnosedCrashes {
+        for c in logs {
             if let s = c.faultingService { serviceFrequency[s, default: 0] += 1 }
         }
 
         var crashesPerDay: [String: Int] = [:]
-        for c in diagnosedCrashes { crashesPerDay[Self.dayFormatter.string(from: c.timestamp), default: 0] += 1 }
+        for c in faults { crashesPerDay[Self.dayFormatter.string(from: c.timestamp), default: 0] += 1 }
 
-        let dominant = topPatterns.first.flatMap { top in
-            diagnosedCrashes.first(where: { $0.diagnosis?.patternID == top.patternID })?.diagnosis
+        // Dominant = first of faultPatterns: hardware faults before software, then frequency.
+        // WHY not severity first: on a customer iPhone 16, 2 "critical" SpringBoard app crashes
+        // outranked 81 hardware SMC panics and the verdict named the wrong part.
+        let dominantFrequency = faultPatterns.first
+        let dominant = dominantFrequency.flatMap { top in
+            faults.first { $0.diagnosis?.patternID == top.patternID }?.diagnosis
         }
 
-        let hardwareCount = diagnosedCrashes.filter { $0.diagnosis?.severity == .hardware || $0.diagnosis?.severity == .critical }.count
-        let hardwareRatio = total > 0 ? Double(hardwareCount) / Double(total) : 0
-        let isHardware = hardwareRatio > 0.3
+        let hardwareEvents = faults.count { $0.diagnosis?.severity.isHardwareFault ?? false }
+        let level = Self.verdictLevel(faults: faults.count, hardwareEvents: hardwareEvents)
         let confidence = applyConfidenceModifiers(
             baseConfidence: dominant?.confidencePercent ?? 50,
-            totalCrashes: total,
-            topPattern: topPatterns.first,
-            totalPatterns: topPatterns.count
+            totalCrashes: faults.count,
+            topPattern: dominantFrequency,
+            totalPatterns: faultPatterns.count
         )
 
         let verdictSummary: String
-        if let dom = dominant, let top = topPatterns.first {
-            verdictSummary = "\(top.count)/\(total) crashes: \(dom.title) — \(dom.component)"
+        if let dom = dominant, let top = dominantFrequency {
+            verdictSummary = "\(top.count)/\(faults.count) crashes: \(dom.title) — \(dom.component)"
+        } else if faults.isEmpty {
+            verdictSummary = "No crash among \(logs.count) logs"
         } else {
-            verdictSummary = "No dominant pattern detected across \(total) crashes"
+            verdictSummary = "No known pattern across \(faults.count) crashes"
         }
 
         return AnalysisReport(
-            totalCrashes: total,
+            totalCrashes: faults.count,
+            otherLogsCount: logs.count - faults.count,
+            telemetryCount: telemetryCount,
+            hardwareEvents: hardwareEvents,
             dateRange: dateRange,
             deviceModels: deviceModels,
             osVersions: osVersions,
@@ -147,8 +173,59 @@ final class DiagnosisEngine: Sendable {
             serviceFrequency: serviceFrequency,
             crashesPerDay: crashesPerDay,
             dominantDiagnosis: dominant,
-            overallVerdict: Verdict(isHardware: isHardware, confidence: confidence, summary: verdictSummary)
+            overallVerdict: Verdict(level: level, confidence: confidence, summary: verdictSummary)
         )
+    }
+
+    /// One line per sensor in both spellings used by the knowledge base, so that a pattern
+    /// written for the second sensor of a list matches as well as one for the first.
+    static func missingSensorText(_ sensors: [String]) -> String {
+        sensors.map { "Missing sensor: \($0)\nMissing sensor(s): \($0)\n" }.joined()
+    }
+
+    /// Verdict level from fault counts alone (pure, unit-tested).
+    static func verdictLevel(faults: Int, hardwareEvents: Int) -> VerdictLevel {
+        guard faults > 0 else { return .clear }
+        guard hardwareEvents > 0 else { return .software }
+        let share = Double(hardwareEvents) / Double(faults)
+        if hardwareEvents >= recurringHardwareMinimum || share >= hardwareShareThreshold {
+            return .hardware
+        }
+        return .isolatedHardware
+    }
+
+    /// Pattern frequencies in three bands — hardware faults (critical + hardware), software,
+    /// informational — and by frequency inside a band, then severity, then id.
+    /// WHY bands and not severity rank: "critical" vs "hardware" is a KB nuance; the technician
+    /// needs the part that fails most often first.
+    static func patternFrequencies(of logs: [CrashLog]) -> [PatternFrequency] {
+        var counts: [String: (title: String, count: Int, severity: Severity, component: String)] = [:]
+        for c in logs {
+            guard let d = c.diagnosis else { continue }
+            if var existing = counts[d.patternID] {
+                existing.count += 1
+                counts[d.patternID] = existing
+            } else {
+                counts[d.patternID] = (d.title, 1, d.severity, d.component)
+            }
+        }
+        return counts.map { key, val in
+            PatternFrequency(patternID: key, title: val.title, count: val.count, severity: val.severity, component: val.component)
+        }
+        .sorted { a, b in
+            if band(a.severity) != band(b.severity) { return band(a.severity) < band(b.severity) }
+            if a.count != b.count { return a.count > b.count }
+            if a.severity.rank != b.severity.rank { return a.severity.rank < b.severity.rank }
+            return a.patternID < b.patternID
+        }
+    }
+
+    private static func band(_ s: Severity) -> Int {
+        switch s {
+        case .critical, .hardware: return 0
+        case .software:            return 1
+        case .informational:       return 2
+        }
     }
 
     private static let dayFormatter: DateFormatter = {
