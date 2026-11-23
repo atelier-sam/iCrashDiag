@@ -57,15 +57,9 @@ actor USBMonitor {
         }
     }
 
+    /// Output of the tool, or "" on any failure (a failed poll simply means "no device").
     private static func runCommand(_ command: String, args: [String]) -> String {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = [command] + args
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = Pipe()
-        try? p.run()
-        p.waitUntilExit()
-        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let result = ExternalTool.run(command, arguments: args, timeout: 10)
+        return result.succeeded ? result.output : ""
     }
 }

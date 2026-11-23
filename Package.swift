@@ -27,7 +27,19 @@ let package = Package(
             ],
             linkerSettings: [
                 .linkedFramework("IOKit"),
+                // ScreenMirror: the iPhone's screen over USB (CoreMediaIO switch + AVCapture).
+                .linkedFramework("AVFoundation"),
+                .linkedFramework("CoreMediaIO"),
+                .linkedFramework("CoreMedia"),
             ]
-        )
+        ),
+        .testTarget(
+            name: "iCrashDiagTests",
+            dependencies: ["iCrashDiag"],
+            path: "Tests/iCrashDiagTests",
+            // Plist test fixtures are read by path relative to #filePath (see Fixtures.swift),
+            // not through a bundle: keep SwiftPM from warning about "unhandled" files.
+            exclude: ["Fixtures"]
+        ),
     ]
 )
