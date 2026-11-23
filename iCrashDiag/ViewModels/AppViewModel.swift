@@ -744,7 +744,8 @@ final class AppViewModel {
     private func reportArrived(_ report: DeviceReport, ticket: DeviceRoster.Ticket) {
         if let name = report.name, !announced.contains(ticket) {
             announced.insert(ticket)
-            NotificationService.deviceConnected(name: name)
+            NotificationService.deviceConnected(name: name,
+                                                readsLogs: autoCaptureEnabled() && report.pairing == .paired)
         }
         guard autoCaptureEnabled(), report.pairing == .paired, report.loaded.contains(.identity),
               !isLoading, !autoPulled.contains(ticket) else { return }

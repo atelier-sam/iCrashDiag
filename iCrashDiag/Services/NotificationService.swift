@@ -2,12 +2,17 @@ import UserNotifications
 
 enum NotificationService {
     @MainActor
-    static func deviceConnected(name: String) {
+    /// `readsLogs`: its logs are being read on their own (Settings, on by default), so the
+    /// notification says so instead of asking for a tap that would start nothing.
+    static func deviceConnected(name: String, readsLogs: Bool) {
         guard AppSettings.shared.notifyOnDeviceConnect else { return }
-        let suffix = NSLocalizedString(" is ready. Tap to pull crash logs.", bundle: .main, comment: "")
+        let body = readsLogs
+            ? String(format: NSLocalizedString("%@ is connected. Reading its crash logs…", bundle: .main,
+                                               comment: "Plug notification while its logs are read on their own"), name)
+            : name + NSLocalizedString(" is ready. Tap to pull crash logs.", bundle: .main, comment: "")
         send(
             title: NSLocalizedString("iPhone Connected", bundle: .main, comment: ""),
-            body: name + suffix,
+            body: body,
             id: "device-connected"
         )
     }

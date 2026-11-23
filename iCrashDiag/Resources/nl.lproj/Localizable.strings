@@ -82,4 +82,5 @@
 /* Notifications */
 "iPhone Connected" = "iPhone verbonden";
 " is ready. Tap to pull crash logs." = " is gereed. Tik om crash logs op te halen.";
+"%@ is connected. Reading its crash logs…" = "%@ is verbonden. De crash logs worden gelezen…";
 "Analysis Complete — %lld logs" = "Analyse voltooid – %lld logboeken";

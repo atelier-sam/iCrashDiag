@@ -82,4 +82,5 @@
 /* Notifications */
 "iPhone Connected" = "iPhone 연결됨";
 " is ready. Tap to pull crash logs." = " 준비가 되었습니다. 충돌 로그를 가져오려면 탭하세요.";
+"%@ is connected. Reading its crash logs…" = "%@이(가) 연결되었습니다. 충돌 로그를 읽는 중…";
 "Analysis Complete — %lld logs" = "분석 완료 – %lld개 로그";

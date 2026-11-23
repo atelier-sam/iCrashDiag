@@ -82,4 +82,5 @@
 /* Notifications */
 "iPhone Connected" = "iPhone已连接";
 " is ready. Tap to pull crash logs." = " 已准备好。点击以提取崩溃日志。";
+"%@ is connected. Reading its crash logs…" = "%@已连接。正在读取崩溃日志…";
 "Analysis Complete — %lld logs" = "分析完成 — %lld条日志";

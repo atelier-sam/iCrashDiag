@@ -82,4 +82,5 @@
 /* Notifications */
 "iPhone Connected" = "iPhone conectado";
 " is ready. Tap to pull crash logs." = " está pronto. Toque para extrair registros de falha.";
+"%@ is connected. Reading its crash logs…" = "%@ está conectado. Lendo os registros de falha…";
 "Analysis Complete — %lld logs" = "Análise concluída – %lld registros";
