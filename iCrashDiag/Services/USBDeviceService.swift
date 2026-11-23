@@ -22,7 +22,12 @@ final class USBDeviceService: Sendable {
         let result = ExternalTool.run(
             "idevicecrashreport",
             arguments: ["-u", udid, "-k", "-e", directory.path],
-            timeout: nil  // hundreds of logs can take minutes — never cut a copy midway
+            timeout: nil,  // hundreds of logs can take minutes — never cut a copy midway
+            // But a helper that went SILENT (a trust prompt left unanswered, a wedged USB
+            // service) must not hold the loading state forever. It prints a line per copied log,
+            // yet through a pipe stdio writes in blocks of several KB, so the lines come in bursts:
+            // the limit is generous. `-k` keeps the phone's logs intact whatever happens.
+            idleTimeout: 180
         )
         return (result.succeeded, result.output + result.error)
     }

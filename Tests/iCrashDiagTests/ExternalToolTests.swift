@@ -72,6 +72,47 @@ struct ExternalToolTests {
         #expect(r.error == "err\n")
     }
 
+    @Test("a tool that ignores SIGTERM is killed, and an orphan holding its pipe cannot freeze the caller",
+          .timeLimit(.minutes(1)))
+    func sigtermIgnoredIsKilled() {
+        let start = Date()
+        // `sh` ignores TERM and starts a child that inherits the pipes: before the SIGKILL and the
+        // bounded pipe wait, this call never returned.
+        let r = ExternalTool.run(
+            executable: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", "trap '' TERM; sleep 8; echo late"],
+            timeout: 0.3, killGrace: 0.3
+        )
+        #expect(r.exitCode == ExternalTool.Result.timeoutCode)
+        #expect(Date().timeIntervalSince(start) < 6)
+        #expect(!r.output.contains("late"))
+    }
+
+    @Test("a tool silent for longer than its idle limit is stopped; its output so far is kept",
+          .timeLimit(.minutes(1)))
+    func idleTimeoutStopsSilentTool() {
+        let start = Date()
+        let r = ExternalTool.run(
+            executable: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", "echo before; exec sleep 8"],
+            timeout: nil, idleTimeout: 0.5, killGrace: 0.3
+        )
+        #expect(r.exitCode == ExternalTool.Result.timeoutCode)
+        #expect(r.output.contains("before"))
+        #expect(Date().timeIntervalSince(start) < 6)
+    }
+
+    @Test("a tool that keeps writing is never cut by the idle limit", .timeLimit(.minutes(1)))
+    func steadyOutputKeepsIdleAlive() {
+        let r = ExternalTool.run(
+            executable: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", "for i in 1 2 3 4 5; do echo line$i; sleep 0.3; done"],
+            timeout: nil, idleTimeout: 1.0
+        )
+        #expect(r.exitCode == 0)
+        #expect(r.output.contains("line5"))
+    }
+
     @Test("a hung tool is terminated after its timeout", .timeLimit(.minutes(1)))
     func timeoutTerminates() {
         let start = Date()
