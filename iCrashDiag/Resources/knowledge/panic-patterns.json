@@ -1,5 +1,5 @@
 {
-  "version": "2026.04.10",
+  "version": "2026.11.23.3",
   "patterns": [
     {
       "id": "mic1_missing",
@@ -992,24 +992,24 @@
       "category": "kernelPanic",
       "component": "thermal_system",
       "severity": "hardware",
-      "confidence": 85,
+      "confidence": 70,
       "title": "SMC panic assertion failure (iPhone 13+)",
-      "diagnosis": "System Management Controller assertion failed. Common on iPhone 13+ when sensor arrays report faults.",
+      "diagnosis": "System Management Controller assertion: a peripheral on the SMC data path stopped answering. The tag after \"SMC BSC failure,\" and the S.sensor array code name the part (battery, charge port, front sensors…) — decode them before suspecting the screen.",
       "probabilities": [
         {
-          "cause": "Sensor flex cable disconnected",
+          "cause": "Part or flex named by the sensor-array code",
           "percent": 60,
-          "description": "One or more sensor flex cables not seated. Check all connections."
+          "description": "Battery, charge port, front sensor or power-button flex depending on the model and the code; the screen only for front-sensor codes."
         },
         {
-          "cause": "Aftermarket screen without sensors",
+          "cause": "Aftermarket part without sensor data",
           "percent": 25,
-          "description": "Screen replacement missing sensor data. Use OEM or quality aftermarket with sensor transfer."
+          "description": "Non-genuine battery, charge port or screen whose sensors the SMC cannot read."
         },
         {
-          "cause": "Board-level SMC issue",
+          "cause": "Logic board data path",
           "percent": 15,
-          "description": "SMC IC or power rail fault. Advanced repair."
+          "description": "The SMC is part of the SoC: suspect the board traces or connector, not a separate SMC chip."
         }
       ],
       "repair_steps": [
@@ -1857,10 +1857,56 @@
       ]
     },
     {
-      "id": "ota_failure_hardware",
+      "id": "ota_failure_undocumented_code",
       "keywords": [
         "OTAEvent",
-        "restore_error",
+        "restore_error"
+      ],
+      "category": "otaUpdate",
+      "component": "software_update",
+      "severity": "software",
+      "confidence": 40,
+      "title": "iOS update failed — error code not documented by Apple",
+      "diagnosis": "An over-the-air update or a restore stopped with an error code that Apple does not document (for example MobileSoftwareUpdateErrorDomain error 39, 'Failed to load update brain trust cache'). On its own it does not point at a component. A device that panics or reboots in a loop also fails its updates: treat the other faults of the same days first.",
+      "probabilities": [
+        {
+          "cause": "Update interrupted by another fault (reboot loop, panic)",
+          "percent": 50,
+          "description": "Look for kernel panics on the same days: they explain repeated failed updates."
+        },
+        {
+          "cause": "Corrupted or incomplete downloaded update",
+          "percent": 35,
+          "description": "Delete the downloaded update in Settings > General > iPhone Storage, then retry."
+        },
+        {
+          "cause": "Storage or board fault",
+          "percent": 15,
+          "description": "Only if a restore through Finder fails as well."
+        }
+      ],
+      "repair_steps": [
+        "1. Fix any fault that reboots the device first (kernel panics of the same days)",
+        "2. Delete the downloaded update (Settings > General > iPhone Storage) and retry",
+        "3. Update or restore through Finder with an Apple cable",
+        "4. If the Finder restore fails too, note its error code: 4013/4014/9 point at hardware"
+      ],
+      "test_procedure": [
+        "Read the restore_error code and the last error line of the OTA log",
+        "Check for kernel panics on the same dates",
+        "Attempt a Finder update, then a DFU restore if needed"
+      ],
+      "models_affected": [
+        "iPhone*"
+      ],
+      "related_patterns": [
+        "ota_failure_hardware",
+        "ota_failure_softwareupdate"
+      ]
+    },
+    {
+      "id": "ota_failure_hardware",
+      "keywords": [
         "Error 4013",
         "Error 4014",
         "Error 9",
@@ -7648,8 +7694,7 @@
       "keywords": [
         "0x8badf00d",
         "Termination Reason: Namespace SPRINGBOARD, Code 0x8badf00d",
-        "ate bad food",
-        "watchdog timeout"
+        "ate bad food"
       ],
       "category": "watchdog",
       "component": "springboard_watchdog",
@@ -8159,7 +8204,7 @@
       "category": "thermal",
       "component": "thermal_sensors",
       "severity": "hardware",
-      "confidence": 85,
+      "confidence": 70,
       "title": "Thermal sensor missing from system sensor report",
       "diagnosis": "One or more thermal sensors (NTC thermistors on PCB, battery, or flex cables) are absent from the sensor enumeration, preventing accurate thermal monitoring.",
       "probabilities": [
@@ -9385,7 +9430,7 @@
       ],
       "category": "watchdog",
       "component": "springboard",
-      "severity": "critical",
+      "severity": "software",
       "confidence": 90,
       "title": "SpringBoard crash / watchdog termination (UI unresponsive)",
       "diagnosis": "SpringBoard (the iOS home screen process) was killed by its watchdog or crashed, causing the device to respring or reboot. Indicates serious UI framework or memory issue.",
@@ -12340,6 +12385,249 @@
       "related_patterns": [
         "sep_amfi_codesign",
         "app_crash_sigabrt"
+      ]
+    },
+    {
+      "id": "smc_bsc_failure_tb0t_battery",
+      "keywords": [
+        "SMC BSC failure, TB0T",
+        "SMC BSC failure, TB0V"
+      ],
+      "category": "kernelPanic",
+      "component": "battery",
+      "severity": "hardware",
+      "confidence": 88,
+      "title": "SMC BSC failure on battery keys (TB0T / TB0V): battery data path not answering",
+      "diagnosis": "The SMC (part of the SoC on iPhone, not a separate chip) did not receive data from mandatory battery sensors, so it forced a reboot. The tags after 'SMC BSC failure,' are 4-character SMC keys: TB0T is the battery-temperature key on Apple SMCs and SBAx tags (SBAP, SBAU) belong to the SBA 'system battery information' key family. The first S.sensor array word is model specific: 169 (0xa9) on the iPhone 16 family, 161 (0xa1) on the iPhone 15 family, 65 (0x41) on the iPhone 14 Pro, and repair references map all of these to battery data. This points to the battery pack/gauge, its connector or flex, or the board's battery data path. It does NOT point to the display or the charge port. The reboot is described as a 180 s sensor watchdog, but an intermittent fault gives sporadic panics (several per day) instead of a 3-minute loop. Real-world outcomes are mixed: one documented iPhone 15 Pro (TB0T SBAU) was fixed by a battery swap, one documented iPhone 16 Plus (TB0T SBAP) was not fixed after two batteries, so test the connector and a known-good genuine battery before blaming the board. Evidence is community-level only (iFixit wiki and answers, repair.wiki); Apple does not document these codes. A missing top-level 'Temperature' key in AppleSmartBattery is normal on iOS 27 and is not evidence of this fault.",
+      "probabilities": [
+        {
+          "cause": "Battery pack / gauge (BMS) intermittently stops answering on the data line",
+          "percent": 40,
+          "description": "Best-supported cause: iFixit wiki maps the battery code (0x41 / 0xa1) to 'Battery', repair.wiki maps 169 to 'Battery Data Line', and one iPhone 15 Pro with TB0T SBAU was fixed by a battery swap (single forum report)."
+        },
+        {
+          "cause": "Battery connector or battery flex contact (intermittent, bent or corroded pins)",
+          "percent": 25,
+          "description": "Fits panics at random hours instead of a strict 3-minute loop. Inspect the board connector and the battery flex under a microscope, clean with 99% IPA, reseat. Source: repair.wiki connector/FPC advice (single source)."
+        },
+        {
+          "cause": "Logic-board battery data path (connector pads, data line, gauge-side IC)",
+          "percent": 20,
+          "description": "Likely when a known-good genuine battery does not change the panic. iFixit wiki: 'if replacing the part did not resolve the issue, the logic board may be at fault'. An iPhone 16 Plus with TB0T SBAP kept panicking after two batteries (single report). repair.wiki names U4000/U4200 for the iPhone 16 (unverified, single source)."
+        },
+        {
+          "cause": "Non-genuine or unpaired replacement battery with an unreliable gauge",
+          "percent": 10,
+          "description": "Check Settings > Battery for an 'Unknown part' message and the parts history. iFixit wiki: a non-Apple battery shows a warning unless it is an Apple part paired with Repair Assistant (iOS 18+). No source proves an aftermarket gauge causes this panic; this is an inference."
+        },
+        {
+          "cause": "Software (iOS / SMC firmware)",
+          "percent": 5,
+          "description": "No source ties this panic to an iOS release. iFixit states iOS kernel panics nearly always indicate hardware. A DFU restore is a cheap exclusion, not an expected fix."
+        }
+      ],
+      "repair_steps": [
+        "1. Confirm the panic: 'SMC BSC failure, TB0T ...' and the first word of S.sensor array = 169/0xa9 (iPhone 16 family), 161/0xa1 (iPhone 15 family) or 65/0x41 (iPhone 14 Pro). Any other value is a different part: do not use this pattern.",
+        "2. Check Settings > General > About > Parts and Service History (or Battery) for 'Unknown part' / non-genuine battery messages; note whether the battery was ever replaced.",
+        "3. Power off, disconnect the battery, inspect the battery connector on the board and the battery flex under a microscope (bent, lifted or corroded pins, liquid residue). Clean with 99% IPA, reseat firmly.",
+        "4. Test with a known-good GENUINE battery (Apple part, paired through Repair Assistant on iOS 18+). This is the only step with a documented success for this panic family.",
+        "5. If the same panic returns with a known-good battery: diode-mode readings on the battery connector data pins against a known-good board (iFixit wiki advanced troubleshooting), then board-level repair of the battery data line.",
+        "6. Last exclusion: DFU restore to the current iOS, test without restoring the backup."
+      ],
+      "test_procedure": [
+        "Leave the phone off the charger and count panic-full files over 48 h; the customer baseline was about 10 per day. A real fix gives zero.",
+        "Settings > Privacy & Security > Analytics & Improvements > Analytics Data: confirm no new panic-full file after the repair.",
+        "Compare the first S.sensor array word after the repair: a different value means a different sensor is now failing.",
+        "On iOS 27 read battery temperature from the AppleSmartBatteryPack class (not the top-level AppleSmartBattery entry); a missing top-level Temperature key is normal."
+      ],
+      "models_affected": [
+        "iPhone15,*",
+        "iPhone16,*",
+        "iPhone17,*"
+      ],
+      "related_patterns": [
+        "smc_panic_assertion",
+        "smc_sensor_array_battery_code",
+        "battery_tb0v_missing",
+        "battery_temp_missing",
+        "battery_voltage_missing",
+        "pmu_battery_auth_nopmi"
+      ]
+    },
+    {
+      "id": "smc_sensor_array_battery_code",
+      "keywords": [
+        "sensor array 0 - 7 is 169, 0",
+        "sensor array 0 - 7 is 0xa9, 0x0",
+        "sensor array 0 - 4 is 161, 0",
+        "sensor array 0 - 5 is 161, 0",
+        "sensor array 0 - 4 is 0xa1, 0x0",
+        "sensor array 0 - 4 is 0x41, 0x0"
+      ],
+      "category": "kernelPanic",
+      "component": "battery",
+      "severity": "hardware",
+      "confidence": 86,
+      "title": "SMC panic with battery sensor-array code (0x41 / 0xa1 / 0xa9)",
+      "diagnosis": "The SMC reported a missing mandatory sensor and the first word of S.sensor array is a code that repair references map to the battery: 0x41 (65) on iPhone 14 Pro/Pro Max, 0xa1 (161) on iPhone 15 and 15 Pro families, 0xa9 (169) on the iPhone 16 family. The cause is a lost communication with the battery gauge/data line: battery pack, battery connector/flex, or the board data path. Use this pattern for logs that carry the code but no TB0T/TB0V tag (older iOS builds print only 'SMC BSC failure, spreadsheet ver(*10) N'). The meaning of a value changes per model, so never reuse a code across model families. Evidence is community-level (iFixit wiki table, iFixit answers, repair.wiki, way2repair comment); Apple documents none of it.",
+      "probabilities": [
+        {
+          "cause": "Battery pack / gauge not answering on the data line",
+          "percent": 45,
+          "description": "iFixit wiki: 0x41 (14 Pro), 0xa1 (15) = Battery. repair.wiki: 169 = battery data line (iPhone 16). A battery swap fixed one documented iPhone 15 Pro (single report)."
+        },
+        {
+          "cause": "Battery connector / flex contact (intermittent)",
+          "percent": 20,
+          "description": "Inspect the connector under magnification, clean and reseat before ordering parts."
+        },
+        {
+          "cause": "Logic-board battery data path",
+          "percent": 20,
+          "description": "A known-good battery that does not change the code moves suspicion to the board (connector pads, data line)."
+        },
+        {
+          "cause": "Non-genuine or unpaired replacement battery",
+          "percent": 10,
+          "description": "Aftermarket batteries trigger an 'Unknown part' warning and can have a gauge that answers unreliably (inference, not proven by a source)."
+        },
+        {
+          "cause": "Software (iOS / SMC firmware)",
+          "percent": 5,
+          "description": "No source supports it; DFU restore is only an exclusion."
+        }
+      ],
+      "repair_steps": [
+        "1. Verify the code against the model: 65/0x41 = iPhone 14 Pro family, 161/0xa1 = iPhone 15 family, 169/0xa9 = iPhone 16 family. A code on another model may mean another part.",
+        "2. Inspect and reseat the battery connector and flex; check the parts history for a non-genuine battery.",
+        "3. Test a known-good genuine battery (Repair Assistant pairing on iOS 18+).",
+        "4. If the code persists: board-level check of the battery data line (diode mode against a known-good board).",
+        "5. Last: DFU restore without backup to exclude software."
+      ],
+      "test_procedure": [
+        "Count panic-full files over 48 h after the repair; zero is the target.",
+        "Check that the first S.sensor array word is no longer the battery code.",
+        "Settings > Battery > Battery Health & Charging: no 'Unknown part' or service message."
+      ],
+      "models_affected": [
+        "iPhone15,2",
+        "iPhone15,3",
+        "iPhone15,4",
+        "iPhone15,5",
+        "iPhone16,*",
+        "iPhone17,*"
+      ],
+      "related_patterns": [
+        "smc_panic_assertion",
+        "smc_bsc_failure_tb0t_battery",
+        "battery_temp_missing",
+        "battery_voltage_missing"
+      ]
+    },
+    {
+      "id": "smc_sensor_array_charge_port_3145728",
+      "keywords": [
+        "sensor array 0 - 7 is 0, 3145728",
+        "sensor array 0 - 7 is 0x0, 0x300000",
+        "sensor array 0 - 4 is 0x0, 0x300000"
+      ],
+      "category": "kernelPanic",
+      "component": "lightning_flex",
+      "severity": "hardware",
+      "confidence": 76,
+      "title": "SMC panic with sensor-array 3145728 (0x300000): charge-port / USB-C flex assembly",
+      "diagnosis": "On iPhone 15 Pro and iPhone 16 Pro families the value 0x300000 (3145728 in decimal) is listed by the iFixit wiki and by iPad Rehab as the charge-port assembly. The panic means the SMC lost communication with the sensors carried by the USB-C flex (barometer / bottom sensor module). No published repair outcome confirms the mapping on the iPhone 16 Pro: the documented 3145728 cases (iFixit answer 957760 with liquid exposure, and one way2repair log tagged TAOP TAOC) report no fix, so treat it as a probable mapping, not a proven one. Some sources dispute 0x200000/0x300000 on the iPhone 16 (front sensor flex or wireless coil instead): confirm with a known-good flex before ordering board work.",
+      "probabilities": [
+        {
+          "cause": "Charge-port / USB-C flex assembly (sensors on the flex)",
+          "percent": 45,
+          "description": "iFixit wiki and iPad Rehab tables map 0x300000 / 3145728 to the charge-port assembly. Use a genuine assembly; aftermarket flex can reproduce the panic."
+        },
+        {
+          "cause": "Flex connector or I2C lines on the board (liquid damage, bent pins)",
+          "percent": 30,
+          "description": "The documented iPhone 16 Pro Max case (iFixit 957760) had liquid exposure. On an iPhone 15 (0x80000) a donor charge flex did not clear the panic, which points to the connector or board (iFixit 874876, Jerry Wheeler's reading)."
+        },
+        {
+          "cause": "Non-genuine charge-port assembly",
+          "percent": 10,
+          "description": "Third-party flex with missing or wrong sensors; one iFixit answer insists on a genuine part."
+        },
+        {
+          "cause": "Different part sharing the code on this model (front sensor flex or wireless coil)",
+          "percent": 15,
+          "description": "The meaning of 0x200000/0x300000 is disputed for the iPhone 16 (checkpanicfull marks it disputed, iFixit 884805 comments disagree)."
+        }
+      ],
+      "repair_steps": [
+        "1. Confirm the value is in the second word: 'S.sensor array 0 - 7 is 0, 3145728' on an iPhone 16 Pro / Pro Max (or 0x300000 on an iPhone 15 Pro).",
+        "2. Inspect the USB-C flex connector on the board for liquid residue, bent or corroded pins; clean with 99% IPA.",
+        "3. Test with a known-good genuine charge-port assembly.",
+        "4. If the code stays: check the front sensor flex and the wireless-charging/back-glass flex (disputed mapping), then board-level I2C repair."
+      ],
+      "test_procedure": [
+        "Check that charging, bottom microphone and barometer (Compass app) work.",
+        "Count panic-full files over 48 h after the repair.",
+        "Confirm the sensor-array value no longer appears in new logs."
+      ],
+      "models_affected": [
+        "iPhone16,1",
+        "iPhone16,2",
+        "iPhone17,1",
+        "iPhone17,2"
+      ],
+      "related_patterns": [
+        "smc_panic_assertion",
+        "baro_missing",
+        "mic1_missing"
+      ]
+    },
+    {
+      "id": "battery_tb0v_missing",
+      "keywords": [
+        "Missing sensor(s): TB0V",
+        "Missing sensor: TB0V"
+      ],
+      "category": "kernelPanic",
+      "component": "battery",
+      "severity": "hardware",
+      "confidence": 78,
+      "title": "Battery voltage sensor missing (TB0V) in thermalmonitord watchdog",
+      "diagnosis": "thermalmonitord reports TB0V, the battery-voltage key, as a missing sensor. iPad Rehab lists TB0v with TG0v and TG0B in its battery row and checkpanicfull groups TB0V with TG0B/TG0V as battery sensors; iFixit's own missing-sensor table only lists TG0V and TG0B, so the TB0V mapping rests on two secondary sources and no documented repair outcome. Treat it like TG0V: the battery pack, its connector/flex, or the charging/gauge circuitry on the board.",
+      "probabilities": [
+        {
+          "cause": "Battery connector not seated or damaged",
+          "percent": 45,
+          "description": "Reseat and inspect the connector under magnification before replacing parts."
+        },
+        {
+          "cause": "Battery pack or flex sensor defective",
+          "percent": 35,
+          "description": "Test with a known-good genuine battery."
+        },
+        {
+          "cause": "Board-level battery data / charging circuit",
+          "percent": 20,
+          "description": "iFixit lists 'charging circuitry on the board level' for TG0V; same reasoning applies."
+        }
+      ],
+      "repair_steps": [
+        "1. Disconnect and reseat the battery connector; inspect pins and flex.",
+        "2. Replace with a known-good genuine battery (Repair Assistant pairing on iOS 18+).",
+        "3. If it persists, check the battery data lines and charging circuit on the board."
+      ],
+      "test_procedure": [
+        "Check Settings > Battery > Battery Health & Charging for service messages.",
+        "Monitor panic-full files for 48 h.",
+        "Verify charging works wired and wireless."
+      ],
+      "models_affected": [
+        "*"
+      ],
+      "related_patterns": [
+        "battery_voltage_missing",
+        "battery_temp_missing",
+        "smc_bsc_failure_tb0t_battery"
       ]
     }
   ]
