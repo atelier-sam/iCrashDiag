@@ -1,9 +1,10 @@
 import SwiftUI
 
+/// Notes of the running version, shown once at first launch. Content comes from `Changelog`
+/// (generated from commit trailers); this view only lays it out.
 struct WhatsNewView: View {
+    let entry: ChangelogEntry
     @Environment(\.dismiss) private var dismiss
-
-    private let entry = Changelog.current
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,15 +20,16 @@ struct WhatsNewView: View {
                         .font(.system(size: 34, weight: .light))
                         .foregroundStyle(Color.orange)
                 }
+                .accessibilityHidden(true)
                 Text("What's New in \(entry.version)", bundle: .module)
                     .font(.title2).fontWeight(.bold)
-                Text(entry.date)
+                Text(entry.displayDate)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             .padding(.top, 32)
             .padding(.bottom, 24)
 
-            // Feature list
+            // Feature list — scrolls, the header and the button stay in place.
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(Array(entry.items.enumerated()), id: \.offset) { _, item in
@@ -37,13 +39,17 @@ struct WhatsNewView: View {
                 .padding(.horizontal, 32)
             }
 
-            // Continue button
-            Button("Continue") { dismiss() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.return)
-                .padding(.vertical, 24)
+            Button {
+                dismiss()
+            } label: {
+                Text("Continue", bundle: .module)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+            .padding(.vertical, 24)
         }
         .frame(width: 460, height: 520)
+        .onExitCommand { dismiss() }
     }
 }
