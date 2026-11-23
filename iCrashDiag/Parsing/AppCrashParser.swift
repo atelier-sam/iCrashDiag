@@ -3,7 +3,7 @@ import Foundation
 struct AppCrashParser: CrashParser {
     func canParse(bugType: Int) -> Bool { bugType == 308 || bugType == 309 }
 
-    func parse(fileName: String, bugType: Int, metadata: [String: Any], metadataRaw: String, body: String, knowledgeBase: KnowledgeBase) -> CrashLog? {
+    func parse(fileName: String, fallbackDate: Date, bugType: Int, metadata: [String: Any], metadataRaw: String, body: String, knowledgeBase: KnowledgeBase) -> CrashLog? {
         let json = (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]) ?? [:]
 
         let timestamp = CrashParserEngine.parseTimestamp(metadata["timestamp"] as? String)
@@ -69,7 +69,7 @@ struct AppCrashParser: CrashParser {
 
         return CrashLog(
             id: UUID(), fileName: fileName, bugType: bugType,
-            category: .appCrash, timestamp: timestamp ?? Date(),
+            category: .appCrash, timestamp: timestamp ?? fallbackDate,
             osVersion: osVersion,
             buildVersion: buildVersion,
             deviceModel: product,

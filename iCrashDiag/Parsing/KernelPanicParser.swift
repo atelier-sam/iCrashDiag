@@ -3,7 +3,7 @@ import Foundation
 struct KernelPanicParser: CrashParser {
     func canParse(bugType: Int) -> Bool { bugType == 210 }
 
-    func parse(fileName: String, bugType: Int, metadata: [String: Any], metadataRaw: String, body: String, knowledgeBase: KnowledgeBase) -> CrashLog? {
+    func parse(fileName: String, fallbackDate: Date, bugType: Int, metadata: [String: Any], metadataRaw: String, body: String, knowledgeBase: KnowledgeBase) -> CrashLog? {
         let json = (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]) ?? [:]
 
         let product = json["product"] as? String ?? "Unknown"
@@ -12,7 +12,7 @@ struct KernelPanicParser: CrashParser {
 
         return CrashLog(
             id: UUID(), fileName: fileName, bugType: bugType,
-            category: .kernelPanic, timestamp: timestamp ?? Date(),
+            category: .kernelPanic, timestamp: timestamp ?? fallbackDate,
             osVersion: metadata["os_version"] as? String ?? "Unknown",
             buildVersion: json["build"] as? String,
             deviceModel: product, deviceName: knowledgeBase.modelName(for: product),

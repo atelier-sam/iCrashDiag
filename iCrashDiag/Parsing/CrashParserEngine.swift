@@ -12,7 +12,7 @@ enum ParseEvent: Sendable {
 
 protocol CrashParser: Sendable {
     func canParse(bugType: Int) -> Bool
-    func parse(fileName: String, bugType: Int, metadata: [String: Any], metadataRaw: String, body: String, knowledgeBase: KnowledgeBase) -> CrashLog?
+    func parse(fileName: String, fallbackDate: Date, bugType: Int, metadata: [String: Any], metadataRaw: String, body: String, knowledgeBase: KnowledgeBase) -> CrashLog?
 }
 
 // MARK: - CrashParserEngine
@@ -30,7 +30,9 @@ final class CrashParserEngine: Sendable {
             AppCrashParser(),
             GPUEventParser(),
             OTAUpdateParser(),
-            ThermalEventParser(),
+            // No thermal parser: the former one read bug_type 313, which is Siri search
+            // feedback (telemetry). Thermal trouble shows up as 409 watchdogs of
+            // thermalmonitord and as "Missing sensor(s)" kernel panics.
         ]
     }
 
@@ -57,11 +59,13 @@ final class CrashParserEngine: Sendable {
 
         let bugTypeStr = metadataObj["bug_type"] as? String ?? ""
         let bugType = Int(bugTypeStr) ?? 0
+        let fallbackDate = Self.fallbackDate(for: url)
 
         for parser in parsers {
             if parser.canParse(bugType: bugType) {
                 return parser.parse(
                     fileName: url.lastPathComponent,
+                    fallbackDate: fallbackDate,
                     bugType: bugType,
                     metadata: metadataObj,
                     metadataRaw: metadataRaw,
@@ -76,7 +80,7 @@ final class CrashParserEngine: Sendable {
         return CrashLog(
             id: UUID(), fileName: url.lastPathComponent, bugType: bugType,
             category: CrashCategory.from(bugType: bugType),
-            timestamp: timestamp ?? Date(),
+            timestamp: timestamp ?? fallbackDate,
             osVersion: metadataObj["os_version"] as? String ?? "Unknown",
             buildVersion: nil, deviceModel: "Unknown", deviceName: nil,
             panicString: nil, missingSensors: [], faultingService: nil, cpuCaller: nil,
@@ -152,14 +156,49 @@ final class CrashParserEngine: Sendable {
         return tsFormatterSec.date(from: str)
     }
 
+    /// The date of a log whose header has no `timestamp`: the one in its file name, else the
+    /// file's modification date. WHY: OTAUpdate logs (bug_type 183) carry no timestamp; they
+    /// were dated "now", so 36 April failures showed up as today and stretched the period
+    /// from 1 April to the day of the analysis (Sam's iPhone SE, 2026-11-23).
+    static func fallbackDate(for url: URL) -> Date {
+        if let d = dateFromFileName(url.lastPathComponent) { return d }
+        let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        return modified ?? Date()
+    }
+
+    /// `OTAUpdate-2026-04-01-01-50-18.ips`, `panic-full-2026-04-01-012345.0002.ips`,
+    /// `ExcUserFault_X-2026-04-07-030206.ips`: device-local time, as idevicecrashreport names them.
+    static func dateFromFileName(_ name: String) -> Date? {
+        guard let range = name.range(of: #"\d{4}-\d{2}-\d{2}-(\d{2}-\d{2}-\d{2}|\d{6})"#,
+                                     options: .regularExpression) else { return nil }
+        let digits = name[range].filter(\.isNumber)   // yyyyMMddHHmmss
+        return fileNameDateFormatter.date(from: String(digits))
+    }
+
+    private static let fileNameDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyyMMddHHmmss"
+        return f
+    }()
+
     static func extractMissingSensors(from text: String) -> [String] {
         guard let range = text.range(of: #"Missing sensor\(?s?\)?: ([^\n\\]+)"#, options: .regularExpression) else {
             return []
         }
         let matched = String(text[range])
         guard let colonIdx = matched.firstIndex(of: ":") else { return [] }
-        let sensorsStr = String(matched[matched.index(after: colonIdx)...])
-        return sensorsStr.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        // In a watchdog report the line sits inside a JSON string: stop at its closing quote.
+        // WHY: "mic1\"", "\"]}" and "has not exited since first loaded\"]}" were counted as
+        // sensors (Sam's iPhone SE, 2026-11-23). A sensor is a short identifier (TG0B, mic1,
+        // PMU tdie): anything longer or with punctuation is the rest of the sentence.
+        let sensorsStr = matched[matched.index(after: colonIdx)...].prefix { $0 != "\"" }
+        return sensorsStr.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { token in
+                !token.isEmpty && token.count <= 16
+                    && token.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == " " }
+            }
     }
 
     static func extractFaultingService(from text: String) -> String? {

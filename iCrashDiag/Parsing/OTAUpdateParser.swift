@@ -3,7 +3,7 @@ import Foundation
 struct OTAUpdateParser: CrashParser {
     func canParse(bugType: Int) -> Bool { bugType == 183 }
 
-    func parse(fileName: String, bugType: Int, metadata: [String: Any], metadataRaw: String, body: String, knowledgeBase: KnowledgeBase) -> CrashLog? {
+    func parse(fileName: String, fallbackDate: Date, bugType: Int, metadata: [String: Any], metadataRaw: String, body: String, knowledgeBase: KnowledgeBase) -> CrashLog? {
         let json = (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]) ?? [:]
 
         let timestamp = CrashParserEngine.parseTimestamp(metadata["timestamp"] as? String)
@@ -21,7 +21,7 @@ struct OTAUpdateParser: CrashParser {
 
         return CrashLog(
             id: UUID(), fileName: fileName, bugType: bugType,
-            category: .otaUpdate, timestamp: timestamp ?? Date(),
+            category: .otaUpdate, timestamp: timestamp ?? fallbackDate,
             osVersion: metadata["os_version"] as? String
                 ?? metadata["itunes_version"] as? String
                 ?? json["targetBuild"] as? String
