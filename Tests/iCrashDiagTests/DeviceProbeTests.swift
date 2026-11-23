@@ -8,13 +8,14 @@ import Testing
 
 /// What a call is about, read off its arguments.
 private enum Route: Hashable, Sendable {
-    case validate, pair, simple, root, disk, batteryDomain, findMy
+    case hostID, validate, pair, simple, root, disk, batteryDomain, findMy
     case ioreg(String), gasGauge, gestalt, other
 }
 
 private func route(_ tool: String, _ args: [String]) -> Route {
     switch tool {
     case "idevicepair":
+        if args.contains("hostid") { return .hostID }
         return args.contains("validate") ? .validate : (args.contains("pair") ? .pair : .other)
     case "ideviceinfo":
         if args.contains("-s") { return .simple }
@@ -39,6 +40,9 @@ private let timedOut = ExternalTool.Result(exitCode: ExternalTool.Result.timeout
 private let udid = "00008130-0000000000000001"
 private let validated = "SUCCESS: Validated pairing with device \(udid)\n"
 private let notPaired = "ERROR: Device \(udid) is not paired with this host\n"
+/// `idevicepair hostid` with a pair record on this Mac, and without one (`printf("%s", NULL)`).
+private let hostID = "1A2B3C4D-0000-4000-8000-00000000F00D\n"
+private let noRecord = "(null)\n"
 private let ioregFailure = "ERROR: Unable to retrieve IORegistry from device.\n"
 
 /// A response may depend on how many times that exact route was asked before (0-based).
@@ -57,6 +61,7 @@ private struct Script: Sendable {
         let gasGauge = DeviceFixtures.text(DeviceFixtures.gasGauge)
         let gestalt = DeviceFixtures.text(DeviceFixtures.gestalt16)
         return Script(responses: [
+            .hostID: { _ in ok(hostID) },
             .validate: { _ in ok(validated) },
             .simple: { _ in ok(simple) },
             .root: { _ in ok(rootText) },
@@ -133,15 +138,16 @@ struct DeviceProbeTests {
 
     // MARK: Paired
 
-    @Test("paired: validate first, root second, then every group fills in; the last report is complete")
+    @Test("paired: pair record, then validate, root next, then every group fills in; the last report is complete")
     func pairedFullSequence() async throws {
         let runner = ScriptedRunner(.paired())
         let reports = await collect(DeviceProbe(runner: runner, configuration: fast()))
         let last = try #require(reports.last)
 
         let calls = await runner.calls
-        #expect(calls[0] == ["idevicepair", "-u", udid, "validate"])
-        #expect(calls[1] == ["ideviceinfo", "-u", udid, "-x"])
+        #expect(calls[0] == ["idevicepair", "-u", udid, "hostid"])
+        #expect(calls[1] == ["idevicepair", "-u", udid, "validate"])
+        #expect(calls[2] == ["ideviceinfo", "-u", udid, "-x"])
         #expect(calls.allSatisfy { $0.contains(udid) })
         #expect(await runner.called(.simple) == false)          // paired at once: no pre-pairing read
 
@@ -229,8 +235,8 @@ struct DeviceProbeTests {
         let runner = ScriptedRunner(.paired())
         _ = await collect(DeviceProbe(runner: runner, configuration: config))
         let timeouts = await runner.timeouts
-        #expect(timeouts[0] == 8)                                     // validate: per-call only
-        #expect(timeouts.dropFirst().allSatisfy { $0 <= 2.0 && $0 > 0 })
+        #expect(timeouts[0] == 8 && timeouts[1] == 8)                 // hostid, validate: per-call only
+        #expect(timeouts.dropFirst(2).allSatisfy { $0 <= 2.0 && $0 > 0 })
     }
 
     @Test("a budget already spent: no tool is started for the root, the report says `timed out`")
@@ -368,10 +374,49 @@ struct DeviceProbeTests {
         #expect(report.isComplete)
 
         let calls = await runner.calls
-        #expect(calls.count == 2)
-        #expect(calls[1] == ["ideviceinfo", "-u", udid, "-s", "-x"])
+        #expect(calls.count == 3)
+        #expect(calls[2] == ["ideviceinfo", "-u", udid, "-s", "-x"])
         // Never an `ideviceinfo` without -s while unpaired: it would pop the trust dialog.
         #expect(calls.filter { $0.first == "ideviceinfo" }.allSatisfy { $0.contains("-s") })
+    }
+
+    @Test("no pair record on this Mac: `validate` is never run, so the phone is never asked to trust")
+    func noPairRecordNeverValidates() async throws {
+        let runner = ScriptedRunner(.paired().with(.hostID, ok(noRecord)))
+        let reports = await collect(DeviceProbe(runner: runner, configuration: fast()))
+        #expect(reports.last?.pairing == .needsTrust)
+        // `validate` would open a handshake, and the handshake PAIRS when there is no record.
+        #expect(await runner.called(.validate) == false)
+        #expect(await runner.called(.pair) == false)
+        #expect(await runner.count(.hostID) >= 2)                    // the poll looks the record up again
+        #expect(await runner.called(.root) == false)
+    }
+
+    @Test("a record appears (the technician tapped Trust): validate runs then, and the read follows")
+    func recordAppearsThenValidates() async throws {
+        let script = Script.paired().with(.hostID) { nth in nth < 2 ? ok(noRecord) : ok(hostID) }
+        let runner = ScriptedRunner(script)
+        let reports = await collect(DeviceProbe(runner: runner, configuration: fast()))
+        #expect(reports.first?.pairing == .needsTrust)
+        #expect(reports.last?.pairing == .paired && reports.last?.isComplete == true)
+        #expect(await runner.count(.validate) == 1)
+    }
+
+    @Test("the pair record reading itself fails: its state is reported, `validate` is not tried")
+    func pairRecordUnreadable() async throws {
+        var config = fast()
+        config.trustPolling = nil
+        let runner = ScriptedRunner(.paired().with(.hostID, fail("No device found with udid \(udid).\n")))
+        let report = try #require(await collect(DeviceProbe(runner: runner, configuration: config)).last)
+        #expect(report.pairing == .failed("No device found with udid \(udid)."))
+        #expect(await runner.called(.validate) == false)
+    }
+
+    @Test("hostid output: a HostID UUID is a record, \"(null)\" or nothing is none")
+    func classifyPairRecord() {
+        #expect(DeviceProbe.classifyPairRecord(ok(hostID)) == .present)
+        #expect(DeviceProbe.classifyPairRecord(ok(noRecord)) == .absent)
+        #expect(DeviceProbe.classifyPairRecord(ok("")) == .absent)
     }
 
     @Test("a passcode-locked, unpaired iPhone is reported as locked")
@@ -431,7 +476,7 @@ struct DeviceProbeTests {
         for await _ in probe.probe(udid: udid, knowledgeBase: Fixtures.knowledgeBase) { break }
         try await Task.sleep(for: .milliseconds(500))
         let calls = await runner.calls
-        #expect(calls.count <= 2)                                    // validate, maybe the root already in flight
+        #expect(calls.count <= 3)                                    // hostid, validate, maybe the root already in flight
         #expect(!calls.contains { $0.contains("-q") || $0.first == "idevicediagnostics" })
     }
 
@@ -459,8 +504,9 @@ struct DeviceProbeTests {
         let probe = DeviceProbe(runner: runner, configuration: fast())
         #expect(await probe.validatePairing(udid: udid) == .paired)
         #expect(await probe.pair(udid: udid) == .needsTrust)
-        #expect(await runner.calls == [["idevicepair", "-u", udid, "validate"], ["idevicepair", "-u", udid, "pair"]])
-        #expect(await runner.timeouts[1] >= 15)
+        #expect(await runner.calls == [["idevicepair", "-u", udid, "hostid"], ["idevicepair", "-u", udid, "validate"],
+                                       ["idevicepair", "-u", udid, "pair"]])
+        #expect(await runner.timeouts[2] >= 15)
     }
 
     @Test("the probe never asks for a PhoneNumber or any key by name: only domains, the root and the registry")

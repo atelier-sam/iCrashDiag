@@ -691,8 +691,9 @@ final class AppViewModel {
     }
 
     /// The pairing card's button: the iPhone shows "Trust this computer?", then it is read again.
-    /// WHY only on a click: the probe never pairs by itself (`idevicepair validate`), so plugging
-    /// a customer's iPhone never pops the dialog behind the technician's back.
+    /// WHY only on a click: the probe never pairs by itself (`DeviceProbe.validatePairing` looks
+    /// the pair record up before any session), so plugging a customer's iPhone never pops the
+    /// dialog behind the technician's back.
     func askToTrust(udid: String) async {
         let probe = deviceProbe
         _ = await probe.pair(udid: udid)

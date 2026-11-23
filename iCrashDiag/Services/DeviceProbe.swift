@@ -77,8 +77,9 @@ struct DeviceProbe: Sendable {
     /// consuming task) cancels the probe at its next step.
     ///
     /// Order, and WHY:
-    ///   1. `idevicepair validate`: never triggers the phone's trust dialog. `ideviceinfo` without
-    ///      `-s` auto-pairs, i.e. it WOULD pop the dialog on a customer's phone at every probe.
+    ///   1. `validatePairing`: the pair record first, `validate` only when there is one, so the
+    ///      phone's trust dialog is never triggered. `ideviceinfo` without `-s` auto-pairs, i.e.
+    ///      it WOULD pop the dialog on a customer's phone at every probe.
     ///   2. Not paired: `ideviceinfo -s` (simple connection, no pairing, no session) for the few
     ///      keys lockdown serves before pairing, then re-validate every `trustPolling.interval`.
     ///   3. Paired: the lockdown root first (identity within a second), then, three at a time:
@@ -93,10 +94,41 @@ struct DeviceProbe: Sendable {
         }
     }
 
-    /// One `idevicepair validate`, for a caller that polls by itself.
+    /// The pairing state, WITHOUT ever pairing; for a caller that polls by itself.
+    ///
+    /// WHY two calls: `idevicepair validate` alone is not safe. In libimobiledevice 1.4.0 it opens
+    /// a handshake session (`lockdownd_client_new_with_handshake`), and that handshake calls
+    /// `lockdownd_pair` when the Mac holds no pair record for the UDID: it would pop "Trust This
+    /// Computer?" on a customer's phone, and again at every poll. So the record is looked up first
+    /// with `idevicepair hostid` (usbmuxd's ReadPairRecord: the phone is not asked); only an
+    /// existing record is validated, and with one the handshake never pairs (iOS 7 and later).
+    /// Found by the Codex review of 2026-11-23, checked against the 1.4.0 sources.
     func validatePairing(udid: String) async -> PairingState {
-        let result = await runner.run("idevicepair", ["-u", udid, "validate"], timeout: configuration.callTimeout)
-        return Self.classifyPairing(result)
+        let record = await runner.run("idevicepair", ["-u", udid, "hostid"], timeout: configuration.callTimeout)
+        switch Self.classifyPairRecord(record) {
+        case .absent:
+            return .needsTrust
+        case .unreadable(let state):
+            return state
+        case .present:
+            let result = await runner.run("idevicepair", ["-u", udid, "validate"], timeout: configuration.callTimeout)
+            return Self.classifyPairing(result)
+        }
+    }
+
+    enum PairRecord: Equatable, Sendable {
+        case present
+        case absent
+        /// The lookup itself failed (tool missing, timeout, device gone): its state, never a pairing.
+        case unreadable(PairingState)
+    }
+
+    /// `idevicepair hostid` prints the record's HostID (a UUID) or "(null)" when this Mac holds no
+    /// record for the device.
+    static func classifyPairRecord(_ result: ExternalTool.Result) -> PairRecord {
+        guard result.succeeded else { return .unreadable(classifyPairing(result)) }
+        let uuid = #"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"#
+        return result.output.range(of: uuid, options: .regularExpression) != nil ? .present : .absent
     }
 
     /// The "Faire confiance" button: `idevicepair pair`. Never called by the probe itself. The
