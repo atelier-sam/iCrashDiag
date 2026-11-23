@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# LA SEULE VOIE VERS `main` ET LES TAGS DE VERSION EST `scripts/livrer.sh` — porté d'agent-platform
+# le 2026-11-23.
+#
+# WHY `main` en particulier : les apps installées téléchargent la base de connaissance depuis
+# `knowledge/` sur `main` (KnowledgeBaseManager). Une poussée vers `main` PUBLIE donc des motifs
+# de diagnostic chez tous les utilisateurs, sans livraison de l'app. Elle doit passer par les
+# portes (tests de la base, miroir identique) que `livrer.sh` joue sur un instantané figé.
+#
+# `livrer.sh` pose ICD_LIVRAISON juste avant de pousser. Les branches de travail restent libres.
+# Contournement volontaire et TRACÉ :
+#     ICD_LIVRAISON=urgence git push …      (à justifier dans le message du commit suivant)
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/tags/v*)
+      if [ -z "${ICD_LIVRAISON:-}" ]; then
+        echo "⛔ pre-push : poussée vers ${remote_ref#refs/} refusée hors de scripts/livrer.sh" >&2
+        echo "   (portes vertes sur instantané figé, version calculée, tag + Release, app installée et prouvée)." >&2
+        echo "   Utilise : scripts/livrer.sh — ou, en urgence tracée : ICD_LIVRAISON=urgence git push …" >&2
+        exit 1
+      fi ;;
+  esac
+done
+exit 0

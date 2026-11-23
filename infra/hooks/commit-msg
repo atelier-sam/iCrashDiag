@@ -1,0 +1,12 @@
+#!/bin/bash
+# LE VALIDATEUR DE MESSAGE EST MÉCANIQUE — porté d'agent-platform le 2026-11-23.
+#
+# `infra/valider-message-commit.sh` refuse un commit sans type conventionnel, sans
+# `Changelog-FR:` / `Changelog-EN:` ou sans attribution, en mesurant ce que GIT lit
+# (`interpret-trailers --parse`), pas ce qui est écrit. Une consigne ne tient pas trois commits ;
+# un hook, si. Activation, une fois par clone :
+#
+#     git config core.hooksPath infra/hooks
+#
+# $1 est le fichier de message que git s'apprête à utiliser.
+exec bash "$(git rev-parse --show-toplevel)/infra/valider-message-commit.sh" "$1"
