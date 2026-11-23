@@ -1,5 +1,8 @@
 import SwiftUI
+import AppKit
 
+/// One log, read top to bottom: what it is and when, its cause, what it says, what to do.
+/// Each block is a bordered panel (`PageGrammar.swift`), as on the synthesis and the device page.
 struct CrashDetailView: View {
     let crash: CrashLog
     @Environment(AppViewModel.self) private var viewModel
@@ -7,224 +10,225 @@ struct CrashDetailView: View {
     @State private var showShareSheet = false
     @State private var isSubmittingUnknown = false
     @State private var unknownSubmitted = false
-    @State private var feedbackSent: Bool? = nil   // nil=not sent, true=helpful, false=not helpful
+    @State private var feedbackSent: Bool? = nil   // nil = not sent, true = helpful, false = not helpful
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let diag = crash.diagnosis {
-                    DiagnosisCardView(diagnosis: diag)
-                    ProbabilityBarsView(probabilities: diag.probabilities)
+            VStack(alignment: .leading, spacing: PageMetrics.gap) {
+                header
+                    .padding(.bottom, 4)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Repair Steps", bundle: .module)
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-                        ForEach(diag.repairSteps, id: \.self) { step in
-                            Text(step)
-                                .font(.caption)
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Test Procedure", bundle: .module)
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-                        ForEach(diag.testProcedure, id: \.self) { test in
-                            Label(test, systemImage: "checkmark.circle")
-                                .font(.caption)
-                        }
-                    }
+                if let diagnosis = crash.diagnosis {
+                    CauseBox(diagnosis: diagnosis, restarted: crash.isRebootEvent, isFault: crash.countsAsFault)
                 } else {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("No known pattern detected", systemImage: "questionmark.circle")
-                            .font(.headline)
-                        Text("Export the raw data for analysis with an AI tool.", bundle: .module)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                        // Submit unknown button
-                        Button {
-                            Task { await submitUnknownPattern() }
-                        } label: {
-                            if isSubmittingUnknown {
-                                ProgressView().controlSize(.small)
-                            } else if unknownSubmitted {
-                                Label("Submitted — thanks!", systemImage: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
-                            } else {
-                                Label("Submit to improve the knowledge base", systemImage: "arrow.up.circle")
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(isSubmittingUnknown || unknownSubmitted)
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                    unknownCause
                 }
 
-                // Feedback row (only when diagnosis exists and confidence is meaningful)
-                if let diag = crash.diagnosis, diag.confidencePercent >= 20 {
-                    HStack(spacing: 6) {
-                        Text("Was this diagnosis helpful?", bundle: .module)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        if let sent = feedbackSent {
-                            Label(sent ? "Helpful" : "Not helpful", systemImage: sent ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
-                                .font(.caption2)
-                                .foregroundStyle(sent ? .green : .orange)
-                        } else {
-                            Button { Task { await sendFeedback(helpful: true) } } label: {
-                                Image(systemName: "hand.thumbsup")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
-                            Button { Task { await sendFeedback(helpful: false) } } label: {
-                                Image(systemName: "hand.thumbsdown")
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
-                        }
+                let facts = LogSummary.facts(for: crash)
+                if !facts.isEmpty {
+                    DetailSection(title: Text("What the log says", bundle: .module), systemImage: "doc.text") {
+                        Text(facts.joined(separator: "\n"))
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(Color.ink)
+                            .lineSpacing(3)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .background(Color.well.opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    .padding(.horizontal, 4)
                 }
 
-                Divider()
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Device Info", bundle: .module)
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
-
-                    let modelLabel = crash.deviceName
-                        ?? (crash.deviceModel == "Unknown" ? nil : crash.deviceModel)
-                        ?? "Unknown"
-                    LabeledContent("Model", value: modelLabel)
-                    LabeledContent("iOS", value: crash.osVersion)
-                    if let build = crash.buildVersion {
-                        LabeledContent("Build", value: build)
-                    }
-                    LabeledContent("Date", value: crash.timestamp.formatted(date: .abbreviated, time: .shortened))
-                    LabeledContent("File", value: crash.fileName)
-                    LabeledContent("Category", value: crash.category.rawValue)
-                }
-                .font(.caption)
-
-                // Category-specific details
-                let hasCategoryDetails = !crash.missingSensors.isEmpty
-                    || crash.faultingService != nil
-                    || crash.processName != nil
-                    || crash.exceptionType != nil
-                    || crash.terminationReason != nil
-                    || crash.gpuRestartReason != nil
-                    || crash.restoreError != nil
-                    || crash.largestProcess != nil
-                    || crash.freePages != nil
-
-                if hasCategoryDetails {
-                    Divider()
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Crash Details", bundle: .module)
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-
-                        if let proc = crash.processName {
-                            LabeledContent(crash.category == .jetsam ? "Killed Process" : "Process", value: proc)
-                        }
-                        if let exc = crash.exceptionType {
-                            LabeledContent("Exception", value: exc)
-                        }
-                        if let term = crash.terminationReason {
-                            LabeledContent("Termination", value: term)
-                        }
-                        if !crash.missingSensors.isEmpty {
-                            LabeledContent("Missing Sensors", value: crash.missingSensors.joined(separator: ", "))
-                        }
-                        if let fs = crash.faultingService {
-                            let label = crash.category == .jetsam ? "Jetsam Reason"
-                                : crash.category == .thermal ? "Thermal State"
-                                : "Faulting Service"
-                            LabeledContent(label, value: fs)
-                        }
-                        if let gpu = crash.gpuRestartReason {
-                            LabeledContent("GPU Reason", value: gpu)
-                        }
-                        if let err = crash.restoreError {
-                            LabeledContent("Restore Error", value: "\(err)")
-                        }
-                        if let lp = crash.largestProcess {
-                            LabeledContent("Largest Process", value: lp)
-                        }
-                        if let fp = crash.freePages {
-                            LabeledContent("Free Memory Pages", value: "\(fp)")
+                if let diagnosis = crash.diagnosis {
+                    if !diagnosis.probabilities.isEmpty {
+                        DetailSection(title: Text("Likely causes", bundle: .module), systemImage: "chart.bar") {
+                            ProbabilityList(probabilities: diagnosis.probabilities, severity: diagnosis.severity)
                         }
                     }
-                    .font(.caption)
+                    if !diagnosis.repairSteps.isEmpty {
+                        DetailSection(title: Text("Repair", bundle: .module), systemImage: "wrench.and.screwdriver") {
+                            StepList(steps: diagnosis.numberedSteps, numbered: true)
+                        }
+                    }
+                    if !diagnosis.testProcedure.isEmpty {
+                        DetailSection(title: Text("Check after repair", bundle: .module), systemImage: "checkmark.circle") {
+                            StepList(steps: diagnosis.testProcedure, numbered: false)
+                        }
+                    }
                 }
 
-                Divider()
-
-                HStack {
-                    Button("Copy Report") {
-                        copySingleCrashReport()
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button(showRaw ? "Hide Raw Data" : "Show Raw Data") {
-                        showRaw.toggle()
-                    }
-                    .buttonStyle(.bordered)
-
-                    Spacer()
-
-                    Button {
-                        showShareSheet = true
-                    } label: {
-                        Label("Share", systemImage: "square.and.arrow.up")
-                    }
-                    .buttonStyle(.bordered)
-                }
-                .sheet(isPresented: $showShareSheet) {
-                    ShareCrashView(crash: crash)
-                }
+                actions
 
                 if showRaw {
-                    let highlights = crash.missingSensors + [crash.faultingService].compactMap { $0 }
                     RawPanicView(
                         text: crash.panicString ?? crash.rawBody,
-                        highlights: highlights
+                        highlights: crash.missingSensors + [crash.faultingService].compactMap { $0 }
                     )
-                    .frame(minHeight: 200, maxHeight: 400)
+                    .frame(minHeight: 240, maxHeight: 480)
+                }
+
+                if let diagnosis = crash.diagnosis, diagnosis.confidencePercent >= 20 {
+                    feedbackRow
                 }
             }
-            .padding()
+            .padding(.horizontal, PageMetrics.margin)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 780, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheet(isPresented: $showShareSheet) {
+            ShareCrashView(crash: crash)
         }
     }
+
+    // MARK: - Parts
+
+    /// "Kernel panic, Friday 10 April 2026 at 10:45:06" + file · device · iOS.
+    private var header: some View {
+        // WHY the date on its own line: glued after the kind ("Watchdog, Vendredi 10 avril…")
+        // the formatter capitalised the weekday mid-sentence.
+        VStack(alignment: .leading, spacing: 5) {
+            Text(crash.category.label)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(Color.ink)
+                .textSelection(.enabled)
+                .accessibilityAddTraits(.isHeader)
+            Text(crash.timestamp, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute().second())
+                .font(.system(size: 13))
+                .foregroundStyle(Color.inkSoft)
+            Text(LogSummary.source(of: crash))
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.inkFaint)
+                .textSelection(.enabled)
+        }
+    }
+
+    private var unknownCause: some View {
+        Panel(title: Text("Cause", bundle: .module), systemImage: "questionmark.circle", tint: Color.inkFaint) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("No known cause", bundle: .module)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.ink)
+                Text("No pattern of the knowledge base matches this log. Copy it for an AI, or send it so the base learns it.", bundle: .module)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    Task { await submitUnknownPattern() }
+                } label: {
+                    if isSubmittingUnknown {
+                        ProgressView().controlSize(.small)
+                    } else if unknownSubmitted {
+                        Label { Text("Sent, thank you", bundle: .module) } icon: { Image(systemName: "checkmark.circle.fill") }
+                            .foregroundStyle(Theme.healthy.color)
+                    } else {
+                        Label { Text("Send to improve the knowledge base", bundle: .module) } icon: { Image(systemName: "arrow.up.circle") }
+                    }
+                }
+                .buttonStyle(HeaderButtonStyle())
+                .padding(.top, 4)
+                .disabled(isSubmittingUnknown || unknownSubmitted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// WHY `ViewThatFits`: in a narrow detail column the four labels wrapped inside their
+    /// buttons (« Copier pour / une IA »); they go on two rows instead.
+    private var actions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { firstActions; secondActions }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) { firstActions }
+                HStack(spacing: 8) { secondActions }
+            }
+        }
+        .buttonStyle(HeaderButtonStyle())
+        .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private var firstActions: some View {
+        Button {
+            showRaw.toggle()
+        } label: {
+            showRaw ? Text("Hide full text", bundle: .module) : Text("Full text", bundle: .module)
+        }
+        Button {
+            copyForAI()
+        } label: {
+            Text("Copy for an AI", bundle: .module)
+        }
+        .help(Text("Copies the diagnosis and the raw panic as Markdown", bundle: .module))
+    }
+
+    @ViewBuilder
+    private var secondActions: some View {
+        Button {
+            if let url = viewModel.fileURL(of: crash) {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+        } label: {
+            Text("Show in Finder", bundle: .module)
+        }
+        .disabled(viewModel.fileURL(of: crash) == nil)
+        Button {
+            showShareSheet = true
+        } label: {
+            Label { Text("Share…", bundle: .module) } icon: { Image(systemName: "square.and.arrow.up") }
+        }
+    }
+
+    private var feedbackRow: some View {
+        HStack(spacing: 6) {
+            Text("Did this cause help?", bundle: .module)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Color.inkFaint)
+            if let sent = feedbackSent {
+                Label {
+                    sent ? Text("Helpful", bundle: .module) : Text("Not helpful", bundle: .module)
+                } icon: {
+                    Image(systemName: sent ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
+                }
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.inkSoft)
+            } else {
+                Button { Task { await sendFeedback(helpful: true) } } label: {
+                    Image(systemName: "hand.thumbsup")
+                }
+                .accessibilityLabel(Text("Helpful", bundle: .module))
+                Button { Task { await sendFeedback(helpful: false) } } label: {
+                    Image(systemName: "hand.thumbsdown")
+                }
+                .accessibilityLabel(Text("Not helpful", bundle: .module))
+            }
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+    }
+
+    // MARK: - Actions
 
     private func submitUnknownPattern() async {
         isSubmittingUnknown = true
         let ok = await CommunityService.shared.submitUnknown(crash)
-        await MainActor.run {
-            isSubmittingUnknown = false
-            unknownSubmitted = ok
-        }
+        isSubmittingUnknown = false
+        unknownSubmitted = ok
     }
 
     private func sendFeedback(helpful: Bool) async {
         guard let patternID = crash.diagnosis?.patternID else { return }
         await CommunityService.shared.submitFeedback(patternID: patternID, helpful: helpful, crash: crash)
-        await MainActor.run { feedbackSent = helpful }
+        feedbackSent = helpful
     }
 
-    private func copySingleCrashReport() {
-        var md = "# Crash Report: \(crash.fileName)\n\n"
-        md += "- **Category**: \(crash.category.rawValue)\n"
+    /// Markdown in English: it is read by an AI, not by the customer.
+    private func copyForAI() {
+        var md = "# Crash log: \(crash.fileName)\n\n"
+        md += "- **Kind**: \(crash.category.rawValue)\n"
         md += "- **Device**: \(crash.deviceName ?? crash.deviceModel)\n"
-        md += "- **iOS**: \(crash.osVersion)\n"
-        md += "- **Date**: \(crash.timestamp.formatted())\n\n"
+        md += "- **iOS**: \(crash.osVersion)\(crash.buildVersion.map { " (\($0))" } ?? "")\n"
+        md += "- **Date**: \(crash.timestamp.ISO8601Format())\n"
+        md += "- **Device restarted**: \(crash.isRebootEvent ? "yes" : "no")\n\n"
 
         if let diag = crash.diagnosis {
             md += "## Diagnosis\n"
@@ -234,14 +238,155 @@ struct CrashDetailView: View {
                 md += "- \(p.percent)% — \(p.cause)\n"
             }
             md += "\n### Repair\n"
-            for s in diag.repairSteps { md += "\(s)\n" }
+            for (i, s) in diag.numberedSteps.enumerated() { md += "\(i + 1). \(s)\n" }
         }
-
+        if !crash.missingSensors.isEmpty {
+            md += "\nMissing sensors: \(crash.missingSensors.joined(separator: ", "))\n"
+        }
         if let ps = crash.panicString {
-            md += "\n## Raw Panic String\n```\n\(ps)\n```\n"
+            md += "\n## Raw panic\n```\n\(ps)\n```\n"
         }
 
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(md, forType: .string)
+    }
+}
+
+// MARK: - Cause box
+
+/// The cause of this log, as the synthesis draws its cause: a panel titled with the severity,
+/// in its colour; the title, the part, then what the reader weighs it with.
+private struct CauseBox: View {
+    let diagnosis: Diagnosis
+    let restarted: Bool
+    let isFault: Bool
+
+    var body: some View {
+        Panel(title: Text(diagnosis.severity.displayName), systemImage: diagnosis.severity.badgeIcon,
+              tint: diagnosis.severity.badgeColor) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(diagnosis.title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.ink)
+                    .lineSpacing(1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                if diagnosis.severity.isHardwareFault {
+                    Text("Part to check: **\(diagnosis.component)**", bundle: .module)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.inkSoft)
+                }
+                // What the reader weighs the cause with, in one quiet line.
+                HStack(spacing: 6) {
+                    Text("confidence \(diagnosis.confidencePercent) %", bundle: .module)
+                    if restarted {
+                        Text(verbatim: "·")
+                        Text("the iPhone restarted", bundle: .module)
+                    }
+                    if !isFault {
+                        Text(verbatim: "·")
+                        Text("outside the verdict", bundle: .module)
+                    }
+                }
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.inkFaint)
+                .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+// MARK: - Shared blocks (detail and synthesis)
+
+/// A block of the detail: one bordered panel with its icon and title.
+struct DetailSection<Content: View>: View {
+    let title: Text
+    var systemImage: String? = nil
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Panel(title: title, systemImage: systemImage) {
+            content()
+        }
+    }
+}
+
+/// Repair steps (numbered) or checks (bulleted).
+struct StepList: View {
+    let steps: [String]
+    let numbered: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Group {
+                        if numbered {
+                            Text(verbatim: "\(index + 1)")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .monospacedDigit()
+                        } else {
+                            Image(systemName: "checkmark.circle")
+                                .font(.system(size: 11))
+                        }
+                    }
+                    .foregroundStyle(Color.inkFaint)
+                    .frame(width: 16, alignment: .trailing)
+                    Text(step)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.ink)
+                        .lineSpacing(1.5)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+/// "85 % Lightning flex cable defective" with a meter in the cause's colour.
+struct ProbabilityList: View {
+    let probabilities: [Probability]
+    let severity: Severity
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(probabilities.enumerated()), id: \.offset) { _, probability in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: "\(probability.percent) %")
+                        .font(.system(size: 14, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.ink)
+                        .frame(width: 44, alignment: .trailing)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(probability.cause)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Meter(fraction: Double(probability.percent) / 100, color: severity.badgeColor)
+                            .frame(maxWidth: 220)
+                    }
+                }
+                .help(probability.description)
+            }
+        }
+    }
+}
+
+/// A 3-pt line: the well's cream, the part filled in colour.
+struct Meter: View {
+    let fraction: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.well)
+                Capsule().fill(color)
+                    .frame(width: max(3, geo.size.width * min(max(fraction, 0), 1)))
+            }
+        }
+        .frame(height: 3)
+        .accessibilityHidden(true)
     }
 }

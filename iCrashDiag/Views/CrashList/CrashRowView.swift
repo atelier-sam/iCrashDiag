@@ -1,107 +1,73 @@
 import SwiftUI
 
+/// One log in the list: the time, what it is, what it carries.
+///
+/// WHY no file name and no coloured stripe: 276 rows started with "panic-full-2026-04-…" and
+/// differed only by a stripe; the technician could not tell two rows apart. The file name is in
+/// the detail; the severity is a dot of the same colour as everywhere else.
 struct CrashRowView: View {
     let crash: CrashLog
+    /// Line 1 names the cause. In a cause's own list it names the kind of log instead
+    /// (the cause is already the list's title).
+    var showsCause: Bool = true
     var isLocked: Bool = false
-    @State private var appeared = false
 
     var body: some View {
-        ZStack {
-            // Normal row content (always rendered)
-            rowContent
-                .blur(radius: isLocked ? 3.5 : 0)
-                .opacity(isLocked ? 0.55 : 1)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(crash.timestamp, format: .dateTime.hour().minute())
+                .font(.system(size: 12))
+                .monospacedDigit()
+                .foregroundStyle(Color.inkFaint)
+                .frame(width: 40, alignment: .leading)
 
-            // Lock overlay
-            if isLocked {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Text("Pro", bundle: .module)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.secondary)
+                    if let severity = dotSeverity {
+                        SeverityDot(severity: severity, size: 7)
+                    }
+                    Text(title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.ink)
+                        .lineLimit(1)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(.regularMaterial, in: Capsule())
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 4)
-            }
-        }
-        .padding(.vertical, 3)
-        .opacity(appeared ? 1 : 0)
-        .offset(x: appeared ? 0 : 8)
-        .onAppear {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8).delay(0.02)) {
-                appeared = true
-            }
-        }
-    }
-
-    private var rowContent: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(severityColor)
-                .frame(width: 3, height: 32)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 0) {
-                    Text(crash.fileName)
-                        .font(.system(size: 12, design: .default))
+                if !isLocked, !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.inkFaint)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Spacer(minLength: 8)
-                    Text(crash.timestamp, style: .time)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                }
-
-                HStack(spacing: 5) {
-                    CategoryBadge(category: crash.category)
-
-                    if let diag = crash.diagnosis {
-                        Text(diag.title)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    } else {
-                        let subtitle = crash.processName
-                            ?? crash.deviceName
-                            ?? (crash.deviceModel == "Unknown" ? nil : crash.deviceModel)
-                        if let subtitle {
-                            Text(subtitle)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-
-                    Spacer()
-
-                    if !isLocked, let conf = crash.diagnosis?.confidencePercent {
-                        Text("\(conf)%")
-                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(conf >= 80 ? .orange : .secondary)
-                    }
-                    if !isLocked, let sev = crash.diagnosis?.severity, sev == .critical || sev == .hardware {
-                        Image(systemName: sev == .critical ? "exclamationmark.triangle.fill" : "wrench.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(sev == .critical ? .red : .orange)
-                    }
                 }
             }
+
+            Spacer(minLength: 4)
+
+            if isLocked {
+                Image(systemName: "lock")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.inkFaint)
+                    .accessibilityLabel(Text("Locked: Pro", bundle: .module))
+            } else if crash.isRebootEvent {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.inkFaint)
+                    .help(Text("The iPhone restarted", bundle: .module))
+                    .accessibilityLabel(Text("The iPhone restarted", bundle: .module))
+            }
         }
+        .opacity(isLocked ? 0.55 : 1)
+        .accessibilityElement(children: .combine)
     }
 
-    private var severityColor: Color {
-        guard let sev = crash.diagnosis?.severity else { return Color.secondary.opacity(0.2) }
-        switch sev {
-        case .critical:      return .red
-        case .hardware:      return .orange
-        case .software:      return .yellow
-        case .informational: return Color.secondary.opacity(0.3)
-        }
+    /// A fault with a known cause shows it; anything else shows its kind of log.
+    private var title: String {
+        if showsCause, crash.countsAsFault, let diagnosis = crash.diagnosis { return diagnosis.shortTitle }
+        return crash.category.label
     }
+
+    private var dotSeverity: Severity? {
+        guard showsCause, crash.countsAsFault else { return nil }
+        return crash.diagnosis?.severity
+    }
+
+    private var detail: String { LogSummary.detail(for: crash) }
 }
