@@ -232,4 +232,66 @@ struct DevicePlugTests {
         vm.showPluggedDevice()
         #expect(vm.showsPluggedDevice)
     }
+
+    // MARK: One analysis at a time (Codex review, 2026-11-23)
+
+    @Test("a second read asked while the plug read copies is refused: one copy, one analysis")
+    func secondReadDuringPlugRead() async {
+        let reader = ManualReader()
+        let extractor = SampleExtractor(samples: AppViewModel.bundledSamplesURL, gated: true)
+        let vm = makeViewModel(reader, autoRead: true, extractor: extractor)
+        vm.deviceEvent(.attached(udid))
+        reader.send(WitnessDevice.report)
+        #expect(await eventually { vm.isReadingPluggedDevice })
+
+        await vm.pullFromUSB(udid: udid)                       // the menu, during the read
+        #expect(extractor.calls == [udid])
+        #expect(vm.isReadingPluggedDevice)                      // the first read still owns the page
+
+        extractor.open()
+        #expect(await eventually(within: 20) { vm.analysisReport != nil && vm.readingUDID == nil })
+        #expect(extractor.calls == [udid])
+        #expect(vm.analysisIsOfPluggedDevice)
+        #expect(!vm.isLoading)
+    }
+
+    @Test("a folder opened during a read takes the window; the read's copy never mixes in")
+    func folderOpenedDuringRead() async throws {
+        let reader = ManualReader()
+        let extractor = SampleExtractor(samples: AppViewModel.bundledSamplesURL, gated: true)
+        let vm = makeViewModel(reader, autoRead: true, extractor: extractor)
+        vm.deviceEvent(.attached(udid))
+        reader.send(WitnessDevice.report)
+        #expect(await eventually { vm.isReadingPluggedDevice })
+
+        let samples = try #require(AppViewModel.bundledSamplesURL)
+        #expect(await vm.importFolder(url: samples, sourceLabel: "Dossier", saveToHistory: false))
+        #expect(vm.readingUDID == nil)                          // the folder's analysis shows, not the read
+        let folderLogs = vm.crashLogs.map(\.id)
+
+        extractor.open()                                         // the copy ends after the folder
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        #expect(vm.sourceLabel == "Dossier")
+        #expect(!vm.analysisIsOfPluggedDevice)
+        #expect(vm.crashLogs.map(\.id) == folderLogs)
+        #expect(!vm.isLoading && vm.readingUDID == nil)
+    }
+
+    @Test("another source stops the folder watcher: new files of the first folder never reach it")
+    func watcherStopsOnAnotherSource() async throws {
+        let reader = ManualReader()
+        let vm = makeViewModel(reader)
+        let samples = try #require(AppViewModel.bundledSamplesURL)
+        let first = FileManager.default.temporaryDirectory
+            .appendingPathComponent("icd-veilleur-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.copyItem(at: samples, to: first)
+        defer { try? FileManager.default.removeItem(at: first) }
+
+        await vm.open(first)
+        #expect(vm.watchedFolderURL == first)
+
+        await vm.importFolder(url: samples, sourceLabel: "Autre dossier", saveToHistory: false)
+        #expect(vm.watchedFolderURL == nil)
+        #expect(vm.sourceLabel == "Autre dossier")
+    }
 }

@@ -86,6 +86,15 @@ final class AppViewModel {
     /// The iPhone whose logs are being read (extraction, then analysis): its page shows the
     /// reading in place of the full-window loading curtain.
     private(set) var readingUDID: String?
+    /// Which `pullFromUSB` owns `readingUDID`: a read that was overtaken must not clear the
+    /// marker of the read that came after it.
+    private var readingToken: UUID?
+    /// One number per analysis started (folder, iPhone, history). Every analysis checks it after
+    /// each suspension and stops, without touching the window, once a newer one has started.
+    /// WHY: two analyses used to fill `crashLogs` together (a read on plug and a click on "Pull
+    /// from iPhone", or a folder opened from the Finder during a read): logs of two sources in one
+    /// verdict, saved under the wrong name, and the first to finish cleared the loading state.
+    private var analysisGeneration = 0
     var errorMessage: String?
     var sessionHistory: [AnalysisSession] = []
     var watchedFolderURL: URL?
@@ -267,6 +276,18 @@ final class AppViewModel {
     }
 
     /// Back to the synthesis, nothing selected: used when a new folder or session is loaded.
+    /// Starts an analysis: one still running stops at its next check (`analysisGeneration`).
+    private func beginAnalysis() -> Int {
+        analysisGeneration &+= 1
+        return analysisGeneration
+    }
+
+    /// Another source took the window: the iPhone page stops showing its reading.
+    private func endReading() {
+        readingUDID = nil
+        readingToken = nil
+    }
+
     private func resetScope() {
         page = .analysis
         analysedDeviceUDID = nil
@@ -313,6 +334,11 @@ final class AppViewModel {
     /// WHY: the capture bench (`ScreenSnapshots`) renders the real screens from a folder without
     /// writing a session to the user's history or copying files into Application Support.
     func present(logs: [CrashLog], report: AnalysisReport, sourceLabel: String, folderURL: URL?) {
+        _ = beginAnalysis()
+        stopWatching()
+        endReading()
+        isLoading = false
+        loadingStage = .idle
         resetScope()
         crashLogs = logs.sorted { $0.timestamp > $1.timestamp }
         analysisReport = report
@@ -326,8 +352,17 @@ final class AppViewModel {
     /// folder opened while another phone charged was saved under that phone's name.
     /// `deviceUDID`: the plugged iPhone these logs were just copied from (`pullFromUSB`); its
     /// page shows their verdict.
+    /// Returns false when a newer analysis overtook this one: the window is not its own any more.
+    @discardableResult
     func importFolder(url: URL, sourceLabel: String? = nil, saveToHistory: Bool = true,
-                      device: DeviceReport? = nil, deviceUDID: String? = nil) async {
+                      device: DeviceReport? = nil, deviceUDID: String? = nil) async -> Bool {
+        let generation = beginAnalysis()
+        // Another source replaces the analysis: the watched folder must stop feeding it.
+        if let watched = watchedFolderURL, watched.standardizedFileURL != url.standardizedFileURL {
+            stopWatching()
+        }
+        // A folder opened during a read takes the window: its loading shows, not the read's.
+        if deviceUDID == nil { endReading() }
         isLoading = true
         loadingStage = .scanning
         crashLogs = []
@@ -345,6 +380,8 @@ final class AppViewModel {
         var parsedCount = 0
 
         for await event in engine.parseDirectoryStream(url: url) {
+            // Overtaken by a newer analysis: leaving the loop ends the stream and its parsing.
+            guard generation == analysisGeneration else { return false }
             switch event {
             case .empty:
                 break
@@ -377,6 +414,7 @@ final class AppViewModel {
             }
         }
 
+        guard generation == analysisGeneration else { return false }
         // Flush any remaining
         if !buffer.isEmpty {
             withAnimation(.easeOut(duration: 0.25)) {
@@ -397,6 +435,7 @@ final class AppViewModel {
         let report = await Task.detached(priority: .userInitiated) {
             diag.analyzeAll(crashes: snapshot)
         }.value
+        guard generation == analysisGeneration else { return false }
 
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
             crashLogs.sort { $0.timestamp > $1.timestamp }
@@ -447,6 +486,7 @@ final class AppViewModel {
             historyStore.save(session)
             sessionHistory = historyStore.load()
         }
+        return true
     }
 
     /// Restore a previous session — loads from cache if available, re-parses only if needed
@@ -469,6 +509,13 @@ final class AppViewModel {
 
         if let cd = try? Data(contentsOf: crashCache),
            let cachedLogs = try? decoder.decode([CrashLog].self, from: cd) {
+            // Takes the window at once: an import or a read still running stops, and its loading
+            // state is cleared here (it would never clear it itself once overtaken).
+            let generation = beginAnalysis()
+            stopWatching()
+            endReading()
+            isLoading = false
+            loadingStage = .idle
             resetScope()
             sourceLabel = session.sourceLabel
             sourceFolderURL = folderURL
@@ -481,6 +528,7 @@ final class AppViewModel {
             let logs = kbChanged
                 ? await Task.detached(priority: .userInitiated) { engine.rediagnosed(cachedLogs) }.value
                 : cachedLogs
+            guard generation == analysisGeneration else { return }
             // Instant restore — apply freemium cap before surfacing anything
             crashLogs = logs
             relockCrashes()
@@ -493,7 +541,9 @@ final class AppViewModel {
                let cachedReport = try? decoder.decode(AnalysisReport.self, from: rd) {
                 analysisReport = cachedReport
             } else {
-                analysisReport = await Task.detached(priority: .userInitiated) { engine.analyzeAll(crashes: logs) }.value
+                let report = await Task.detached(priority: .userInitiated) { engine.analyzeAll(crashes: logs) }.value
+                guard generation == analysisGeneration else { return }
+                analysisReport = report
             }
             if kbChanged { writeCache(to: folderURL) }
 
@@ -501,8 +551,9 @@ final class AppViewModel {
             return
         }
 
-        // Fallback: re-parse (old sessions without cache, or corrupted cache)
-        await importFolder(url: folderURL, sourceLabel: session.sourceLabel, saveToHistory: false)
+        // Fallback: re-parse (old sessions without cache, or corrupted cache). Overtaken, the
+        // window holds another analysis: writing its logs into this session's cache would lie.
+        guard await importFolder(url: folderURL, sourceLabel: session.sourceLabel, saveToHistory: false) else { return }
 
         // After re-parse, write cache so next open is instant
         let storageURL = historyStore.sessionStorageURL(for: session.id)
@@ -567,8 +618,7 @@ final class AppViewModel {
         folderWatcher.start(watching: folder) { [weak self] newURLs in
             guard let self else { return }
             Task { @MainActor in
-                self.newFilesDetectedCount += newURLs.count
-                await self.importNewFiles(urls: newURLs)
+                await self.importNewFiles(urls: newURLs, from: folder)
             }
         }
     }
@@ -578,7 +628,16 @@ final class AppViewModel {
         watchedFolderURL = nil
     }
 
-    private func importNewFiles(urls: [URL]) async {
+    /// New files of the watched `folder`, added to ITS analysis only.
+    /// WHY the checks: the watcher used to feed whatever analysis was on screen, so a file landing
+    /// in customer A's folder changed the verdict of iPhone B read meanwhile.
+    private func importNewFiles(urls: [URL], from folder: URL) async {
+        let isItsAnalysis = {
+            self.watchedFolderURL == folder && self.sourceFolderURL == folder && !self.isLoading
+        }
+        guard isItsAnalysis() else { return }
+        let generation = analysisGeneration
+        newFilesDetectedCount += urls.count
         for url in urls {
             guard let crash = try? parserEngine.parseFile(url: url) else { continue }
             var diagnosed = crash
@@ -593,6 +652,7 @@ final class AppViewModel {
             let report = await Task.detached(priority: .userInitiated) {
                 diag.analyzeAll(crashes: snap)
             }.value
+            guard generation == analysisGeneration, isItsAnalysis() else { return }
             withAnimation { analysisReport = report }
         }
     }
@@ -603,8 +663,7 @@ final class AppViewModel {
         let isFolder = url.hasDirectoryPath
             || (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         if isFolder {
-            await importFolder(url: url)
-            startWatching(folder: url)
+            if await importFolder(url: url) { startWatching(folder: url) }
         } else if url.pathExtension.lowercased() == "ips" {
             await importSingleIPS(url: url)
         }
@@ -645,23 +704,33 @@ final class AppViewModel {
                                              bundle: .main, comment: "USB extraction unavailable")
             return
         }
+        // One analysis at a time, reserved BEFORE the first suspension: a second read started
+        // meanwhile (the menu, a read on plug) would interleave its logs with this one's.
+        guard !isLoading else { return }
+        isLoading = true
+        loadingStage = .scanning
+        let generation = beginAnalysis()
+
         let svc = usbService
         // Without the USB monitor (Settings › polling off) the roster is empty: ask the tool,
         // off the main actor (it is a process).
         var target = requested ?? devices.selectedUDID
         if target == nil {
             target = await Task.detached(priority: .userInitiated) { svc.listDevices().first }.value
+            guard generation == analysisGeneration else { return }   // a folder opened meanwhile owns the window
         }
         guard let udid = target else {
+            isLoading = false
+            loadingStage = .idle
             errorMessage = NSLocalizedString("No iPhone detected. Connect it with a USB cable.",
                                              bundle: .main, comment: "USB extraction without a device")
             return
         }
         let device = devices.report(for: udid)
-        isLoading = true
-        loadingStage = .scanning
+        let token = UUID()
         readingUDID = udid
-        defer { readingUDID = nil }
+        readingToken = token
+        defer { if readingToken == token { endReading() } }
 
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("iCrashDiag-\(UUID().uuidString)")
@@ -671,6 +740,12 @@ final class AppViewModel {
         let result = await Task.detached(priority: .userInitiated) {
             extract(udid, tempDir)
         }.value
+        guard generation == analysisGeneration else {
+            // Overtaken while copying (a folder opened from the Finder, a session reopened): the
+            // window shows that one now; this copy is dropped, the iPhone's page offers the read again.
+            try? FileManager.default.removeItem(at: tempDir)
+            return
+        }
         if result.success {
             let label = device?.name ?? "iPhone (USB)"
             await importFolder(url: tempDir, sourceLabel: label, device: device, deviceUDID: udid)

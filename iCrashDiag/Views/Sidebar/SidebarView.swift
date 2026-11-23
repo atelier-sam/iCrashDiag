@@ -96,7 +96,7 @@ struct SidebarView: View {
             } label: {
                 Label { Text("Pull from iPhone", bundle: .module) } icon: { Image(systemName: "iphone.gen3") }
             }
-            .disabled(!viewModel.usbAvailable || viewModel.deviceReport?.pairing != .paired)
+            .disabled(!viewModel.usbAvailable || viewModel.deviceReport?.pairing != .paired || viewModel.isLoading)
             Divider()
             Button {
                 Task { await viewModel.loadSamples() }
