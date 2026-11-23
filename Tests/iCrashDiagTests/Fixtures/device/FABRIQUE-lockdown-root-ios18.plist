@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FABRIQUÉ d'après la sortie de `ideviceinfo -x` (libimobiledevice tools/ideviceinfo.c) et la liste de clés https://gist.github.com/yarshure/dcc25d7f01df7006b3335ecd39d75609, à remplacer par une capture réelle. Toutes les valeurs sont inventées. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>ActivationState</key>
+	<string>Activated</string>
+	<key>BasebandVersion</key>
+	<string>1.30.04</string>
+	<key>BluetoothAddress</key>
+	<string>00:00:00:00:00:02</string>
+	<key>BuildVersion</key>
+	<string>22B83</string>
+	<key>DeviceClass</key>
+	<string>iPhone</string>
+	<key>DeviceColor</key>
+	<string>1</string>
+	<key>DeviceName</key>
+	<string>iPhone de test</string>
+	<key>HardwareModel</key>
+	<string>D83AP</string>
+	<key>InternationalMobileEquipmentIdentity</key>
+	<string>000000000000001</string>
+	<key>InternationalMobileEquipmentIdentity2</key>
+	<string>000000000000002</string>
+	<key>ModelNumber</key>
+	<string>MTUV3</string>
+	<key>PasswordProtected</key>
+	<false/>
+	<key>PhoneNumber</key>
+	<string>+33600000000</string>
+	<key>ProductName</key>
+	<string>iPhone OS</string>
+	<key>ProductType</key>
+	<string>iPhone16,1</string>
+	<key>ProductVersion</key>
+	<string>18.1</string>
+	<key>RegionInfo</key>
+	<string>ZD/A</string>
+	<key>RegulatoryModelNumber</key>
+	<string>A3101</string>
+	<key>SerialNumber</key>
+	<string>FAKE00000001</string>
+	<key>UniqueChipID</key>
+	<integer>1234567890123</integer>
+	<key>UniqueDeviceID</key>
+	<string>00000000-0000000000000001</string>
+	<key>WiFiAddress</key>
+	<string>00:00:00:00:00:01</string>
+</dict>
+</plist>

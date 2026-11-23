@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FABRIQUÉ d'après libimobiledevice #1545 et pymobiledevice3 #1210 (« MobileGestaltDeprecated sur toute requête depuis iOS 17.4 »). Forme exacte de la réponse supposée. À remplacer par une capture réelle. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>MobileGestalt</key>
+	<dict>
+		<key>Status</key>
+		<string>MobileGestaltDeprecated</string>
+	</dict>
+</dict>
+</plist>

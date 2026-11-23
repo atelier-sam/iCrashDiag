@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FABRIQUÉ d'après les noms de clés MobileGestalt de libimobiledevice #1545 et pymobiledevice3 #1210 (PanelSerialNumber, RearFacingCameraModuleSerialNumber, MLBSerialNumber, BatterySerialNumber). Forme de réponse supposée pour un iOS < 17.4. À remplacer par une capture réelle. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>MobileGestalt</key>
+	<dict>
+		<key>BatterySerialNumber</key>
+		<string>FAKEGESTALTBAT01</string>
+		<key>MLBSerialNumber</key>
+		<string>FAKEMLB0000000001</string>
+		<key>PanelSerialNumber</key>
+		<string>FAKEPANEL000001</string>
+		<key>RearFacingCameraModuleSerialNumber</key>
+		<string>FAKECAM00000001</string>
+		<key>Status</key>
+		<string>Success</string>
+	</dict>
+</dict>
+</plist>

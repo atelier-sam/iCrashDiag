@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FABRIQUÉ d'après pymobiledevice3 services/diagnostics.py (« DesignCapacity/FullChargeCapacity cherchés à la racine puis dans BatteryData ») et l'inventaire USB du 23/11 (Temperature absente de la racine sur iOS récent, série batterie dans BatteryData : présence INCONNUE). Enveloppe complète {Diagnostics:{IORegistry:…}} pour couvrir les deux formes. À remplacer par une capture réelle ; « iOS 18 = BatteryData » n'est PAS établi. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Diagnostics</key>
+	<dict>
+		<key>IORegistry</key>
+		<dict>
+			<key>BatteryData</key>
+			<dict>
+				<key>CycleCount</key>
+				<integer>87</integer>
+				<key>DesignCapacity</key>
+				<integer>3274</integer>
+				<key>FullChargeCapacity</key>
+				<integer>3190</integer>
+				<key>Serial</key>
+				<string>FAKEBATSERIAL0001</string>
+				<key>Temperature</key>
+				<integer>2850</integer>
+			</dict>
+			<key>IsCharging</key>
+			<false/>
+			<key>Voltage</key>
+			<integer>4101</integer>
+		</dict>
+	</dict>
+	<key>Status</key>
+	<string>Success</string>
+</dict>
+</plist>

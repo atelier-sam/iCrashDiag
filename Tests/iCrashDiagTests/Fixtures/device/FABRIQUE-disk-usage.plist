@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FABRIQUÉ d'après la liste de clés du domaine com.apple.disk_usage (ideviceinfo -q com.apple.disk_usage ; libimobiledevice #1542), à remplacer par une capture réelle. Valeurs inventées (iPhone 256 Go). -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AmountDataAvailable</key>
+	<integer>150000000000</integer>
+	<key>AmountDataReserved</key>
+	<integer>1500000000</integer>
+	<key>TotalDataAvailable</key>
+	<integer>152000000000</integer>
+	<key>TotalDataCapacity</key>
+	<integer>238000000000</integer>
+	<key>TotalDiskCapacity</key>
+	<integer>256000000000</integer>
+	<key>TotalSystemAvailable</key>
+	<integer>0</integer>
+	<key>TotalSystemCapacity</key>
+	<integer>17000000000</integer>
+</dict>
+</plist>

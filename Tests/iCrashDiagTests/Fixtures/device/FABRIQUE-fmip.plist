@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FABRIQUÉ : le domaine com.apple.fmip existe (ideviceinfo --help) mais AUCUNE source ne confirme le nom de clé IsAssociated (inventaire USB du 23/11, ligne Find My). À remplacer par une capture réelle. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>IsAssociated</key>
+	<true/>
+</dict>
+</plist>
