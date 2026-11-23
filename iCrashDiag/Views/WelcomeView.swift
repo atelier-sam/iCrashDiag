@@ -1,234 +1,136 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
+/// The page when nothing is loaded and no iPhone is open: the two ways in, the iPhone first.
+///
+/// WHY the iPhone first: the device is what is diagnosed, its logs only enrich it (Sam,
+/// 2026-11-23). WHY no feature list: the former page sold the app (« Parse all .ips crash
+/// types… ») to someone who had already opened it; this one says what to do next.
+///
+/// Built of the window's panels (`PageGrammar.swift`): a title, a sentence, then the two ways
+/// in as two bordered panels side by side.
 struct WelcomeView: View {
     @Environment(AppViewModel.self) private var viewModel
-    @State private var showFolderPicker = false
-    @State private var isDragOver = false
 
     var body: some View {
-        Group {
-        if let device = viewModel.connectedDevice, viewModel.crashLogs.isEmpty {
-            DeviceDashboardView(device: device)
-        } else {
-        VStack(spacing: 32) {
-            Spacer()
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .frame(height: 56)
+                .frame(maxWidth: .infinity)
+                .background(WindowDragArea())
 
-            // App icon + title
-            VStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 24)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(red: 0.11, green: 0.13, blue: 0.19),
-                                         Color(red: 0.15, green: 0.18, blue: 0.28)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 96, height: 96)
-                        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
-
-                    Image(systemName: "stethoscope")
-                        .font(.system(size: 44, weight: .light))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.orange, Color(red: 1, green: 0.42, blue: 0.21)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Plug in an iPhone, or open its logs", bundle: .module)
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(Color.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("iCrashDiag reads the iPhone through the cable, then explains its faults from its crash logs.", bundle: .module)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-                VStack(spacing: 4) {
-                    Text("iCrashDiag", bundle: .module)
-                        .font(.title)
-                        .fontWeight(.bold)
-                    Text("iPhone Crash Log Analyzer", bundle: .module)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                // WHY fixedSize: both panels take the height of the taller one, not the page's.
+                HStack(alignment: .top, spacing: PageMetrics.gap) {
+                    plugPanel.frame(maxWidth: .infinity)
+                    folderPanel.frame(maxWidth: .infinity)
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 48)
+            .padding(.top, 20)
+            .frame(maxWidth: 940, alignment: .leading)
 
-            // What it does
-            VStack(spacing: 12) {
-                FeatureRow(
-                    icon: "doc.text.magnifyingglass",
-                    title: "Parse all .ips crash types",
-                    subtitle: "Kernel panics, Jetsam, watchdogs, GPU events, OTA failures"
-                )
-                FeatureRow(
-                    icon: "wrench.and.screwdriver",
-                    title: "Hardware vs software diagnosis",
-                    subtitle: "Confidence scores, repair steps, test procedures"
-                )
-                FeatureRow(
-                    icon: "chart.bar.doc.horizontal",
-                    title: "Timeline & export",
-                    subtitle: "Full report as Markdown or JSON for further analysis"
-                )
-            }
-            .padding(.horizontal, 40)
+            Spacer(minLength: 24)
 
-            // Connected device banner
-            if let device = viewModel.connectedDevice {
-                HStack(spacing: 10) {
-                    Image(systemName: "iphone.gen3")
-                        .foregroundStyle(.green)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(device.name)
-                            .font(.callout)
-                            .fontWeight(.semibold)
-                        HStack(spacing: 4) {
-                            if let model = device.modelName { Text(model) }
-                            if let ios = device.osVersion { Text("• iOS \(ios)", bundle: .module) }
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Circle().fill(.green).frame(width: 8, height: 8)
-                }
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.green.opacity(0.08))
-                        .overlay(RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(Color.green.opacity(0.3), lineWidth: 1))
-                )
-                .padding(.horizontal, 40)
-            }
-
-            // Import actions
-            VStack(spacing: 10) {
-                Button {
-                    showFolderPicker = true
-                } label: {
-                    Label("Import Crash Logs Folder…", systemImage: "folder.badge.plus")
-                        .frame(width: 260)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut("o", modifiers: .command)
-
-                HStack(spacing: 8) {
-                    Button {
-                        Task { await viewModel.pullFromUSB() }
-                    } label: {
-                        Label("Pull from iPhone via USB", systemImage: "iphone.gen3")
-                            .frame(width: 260)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .disabled(!viewModel.usbAvailable)
-                }
-
-                if !viewModel.usbAvailable {
-                    HStack(spacing: 4) {
-                        Image(systemName: "exclamationmark.circle")
-                            .font(.caption2)
-                        Text("USB unavailable — install via: brew install libimobiledevice", bundle: .module)
-                            .font(.caption2)
-                    }
-                    .foregroundStyle(.secondary)
-                }
-
-                // Demo button
+            HStack(spacing: 18) {
                 Button {
                     Task { await viewModel.loadSamples() }
                 } label: {
-                    Label("Try with Sample Logs", systemImage: "sparkles")
-                        .frame(width: 260)
+                    Text("Try with sample logs", bundle: .module)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Color.accent)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .font(.caption)
-                .padding(.top, 4)
-
-                Text("Tip: On your iPhone, go to Settings → Privacy → Analytics & Improvements → Analytics Data, then copy .ips files to a folder.", bundle: .module)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 60)
-                    .padding(.top, 2)
+                Text("Or drop a folder of .ips files anywhere in this window.", bundle: .module)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.inkFaint)
             }
-
-            Spacer()
+            .padding(.horizontal, 48)
+            .padding(.bottom, 26)
         }
-        .onAppear { viewModel.checkUSBAvailability() }
-        .onDrop(of: [.fileURL], isTargeted: $isDragOver) { providers in
-            for provider in providers {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
-                    Task { @MainActor in
-                        if url.hasDirectoryPath {
-                            await viewModel.importFolder(url: url)
-                            viewModel.startWatching(folder: url)
-                        } else if url.pathExtension.lowercased() == "ips" {
-                            await viewModel.importSingleIPS(url: url)
-                        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: - Panels
+
+    /// The iPhone, the first way in: what to do on it, then the app waiting for it.
+    private var plugPanel: some View {
+        Panel(title: Text("Plug in the iPhone", bundle: .module), systemImage: "cable.connector") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Unlock it, then Trust.", bundle: .module)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Color.ink)
+                Text("Its identity, battery and storage appear here, with its screen live.", bundle: .module)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.inkSoft)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 10)
+                if viewModel.usbAvailable {
+                    HStack(spacing: 8) {
+                        WaitingDot()
+                        Text("Waiting for an iPhone…", bundle: .module)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Color.inkSoft)
                     }
+                } else {
+                    Text("USB tools are missing from this copy of the app: reinstall iCrashDiag.", bundle: .module)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.critical.color)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            return true
+            .frame(maxHeight: .infinity, alignment: .topLeading)
         }
-        .overlay(
-            isDragOver ?
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8]))
-                .background(Color.accentColor.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
-                .padding(12)
-                .overlay(
-                    VStack(spacing: 8) {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.system(size: 40))
-                            .foregroundStyle(Color.accentColor)
-                        Text("Drop folder or .ips files", bundle: .module)
-                            .font(.headline)
-                            .foregroundStyle(Color.accentColor)
-                    }
-                )
-            : nil
-        )
-        .fileImporter(
-            isPresented: $showFolderPicker,
-            allowedContentTypes: [.folder]
-        ) { result in
-            if case .success(let url) = result {
-                Task {
-                    await viewModel.importFolder(url: url)
-                    viewModel.startWatching(folder: url)
+    }
+
+    /// The folder, the second way in: where the files come from, its one button.
+    private var folderPanel: some View {
+        Panel(title: Text("Open a folder of logs", bundle: .module), systemImage: "folder") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("The .ips files of Settings › Privacy & Security › Analytics & Improvements › Analytics Data, copied to the Mac.", bundle: .module)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.inkSoft)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 10)
+                Button {
+                    viewModel.showsFolderPicker = true
+                } label: {
+                    Text("Choose a folder…", bundle: .module)
                 }
+                .buttonStyle(PrimaryButtonStyle())
             }
+            .frame(maxHeight: .infinity, alignment: .topLeading)
         }
-        } // else
-        } // Group
     }
 }
 
-// MARK: - Feature Row
-
-private struct FeatureRow: View {
-    let icon: String
-    let title: String
-    let subtitle: String
+/// A dot that breathes while the app waits for a device. Still when Reduce Motion is on.
+private struct WaitingDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDim = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.title3)
-                .foregroundStyle(.orange)
-                .frame(width: 28)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.callout)
-                    .fontWeight(.semibold)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        Circle()
+            .fill(Color.accent)
+            .frame(width: 7, height: 7)
+            .opacity(isDim ? 0.3 : 1)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { isDim = true }
             }
-            Spacer()
-        }
+            .accessibilityHidden(true)
     }
 }

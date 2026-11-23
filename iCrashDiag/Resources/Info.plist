@@ -35,6 +35,19 @@
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
+            <!-- A folder of crash logs dropped on the app icon, or `open -a iCrashDiag <folder>`. -->
+            <key>CFBundleTypeName</key>
+            <string>Crash Log Folder</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.folder</string>
+            </array>
+        </dict>
+        <dict>
             <key>CFBundleTypeName</key>
             <string>iPhone Crash Log</string>
             <key>CFBundleTypeExtensions</key>
@@ -51,6 +64,8 @@
             </array>
         </dict>
     </array>
+    <key>NSCameraUsageDescription</key>
+    <string>iCrashDiag shows the screen of the plugged-in iPhone, the way QuickTime does. Nothing is recorded.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>

@@ -1,0 +1,2 @@
+/* Shown by macOS in the camera permission dialog (the iPhone's screen arrives as a capture device). */
+"NSCameraUsageDescription" = "iCrashDiag affiche l'écran de l'iPhone branché, comme le fait QuickTime. Rien n'est enregistré.";

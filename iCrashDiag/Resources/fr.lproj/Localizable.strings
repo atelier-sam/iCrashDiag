@@ -83,3 +83,313 @@
 "iPhone Connected" = "iPhone connecté";
 " is ready. Tap to pull crash logs." = " est prêt. Appuyez pour extraire les logs.";
 "Analysis Complete — %lld logs" = "Analyse terminée — %lld logs";
+
+/* License gate (purchase overlay) */
+"Close" = "Fermer";
+"launch price" = "prix de lancement";
+"One-time · your Mac · yours forever" = "Paiement unique · votre Mac · à vie";
+"Unlimited crash logs" = "Logs de crash illimités";
+"Analyze hundreds of logs at once — no cap" = "Analysez des centaines de logs d'un coup, sans plafond";
+"Export PDF & Markdown reports" = "Rapports PDF et Markdown";
+"Send a clean report to your client or repair shop" = "Envoyez un rapport propre à votre client ou à votre atelier";
+"Crash share links" = "Liens de partage";
+"Share a diagnosis URL in one click" = "Partagez un diagnostic en un clic";
+"Full session history" = "Historique complet des sessions";
+"Access every past analysis, per device" = "Retrouvez chaque analyse passée, appareil par appareil";
+"Offline knowledge base (%lld patterns)" = "Base de connaissances hors ligne (%lld motifs)";
+"All diagnosis runs on your Mac — no cloud, no data sent" = "Tout le diagnostic tourne sur votre Mac : aucun nuage, aucune donnée envoyée";
+"Get a License — $9.99" = "Acheter une licence — 9,99 $";
+"30-day money-back guarantee. No questions asked." = "Satisfait ou remboursé pendant 30 jours, sans justification.";
+"Already have a license key? Activate →" = "Déjà une clé de licence ? Activer →";
+"Continue with Free (%lld logs max)" = "Continuer en gratuit (%lld logs max)";
+"Unlock Pro →" = "Passer à Pro →";
+"Upgrade to Pro to see all results" = "Passez à Pro pour voir tous les résultats";
+
+/* ── Écran d'analyse (refonte 1.4.0) ───────────────────────────────────── */
+
+/* Types de journaux (CrashCategory.rawValue) */
+"Kernel Panic" = "Panique du noyau";
+"Thermal Event" = "Événement thermique";
+"Jetsam (Memory)" = "Mémoire saturée (Jetsam)";
+"App Crash" = "Plantage d'appli";
+"GPU Event" = "Incident GPU";
+"OTA Update" = "Mise à jour iOS";
+"Watchdog Timeout" = "Arrêt forcé (watchdog)";
+"Resource Excess" = "Ressources dépassées";
+"Reset Record" = "Relevé de redémarrage";
+"Usage Telemetry" = "Télémétrie Apple";
+"Unknown" = "Type inconnu";
+
+/* Gravité */
+"Critical" = "Critique";
+"Hardware" = "Matériel";
+"Software" = "Logiciel";
+"Info" = "Info";
+
+/* Verdict (VerdictStyle) */
+"Hardware fault" = "Panne matérielle";
+"Isolated hardware event" = "Incident matériel isolé";
+"Software crashes only" = "Plantages logiciels seulement";
+"No crash found" = "Aucune panne";
+"Recurring hardware fault: check the part named above before any software fix." ="Panne matérielle récurrente : contrôler la pièce ci-dessus avant toute intervention logicielle.";
+"A single hardware event: monitor, it may not be a fault yet." = "Un seul incident matériel : à surveiller, ce n'est peut-être pas encore une panne.";
+"No hardware cause found: update or restore iOS, then re-test." = "Aucune cause matérielle : mettre à jour ou restaurer iOS, puis retester.";
+"These files describe usage only, not a fault." = "Ces fichiers décrivent l'usage de l'iPhone, pas une panne.";
+
+/* Barre latérale */
+"Analysis" = "Analyse";
+"Synthesis" = "Synthèse";
+"All logs" = "Tous les journaux";
+"Causes of the ^[%lld fault](inflect: true)" = "Causes des ^[%lld panne](inflect: true)";
+"Unexplained faults" = "Pannes inexpliquées";
+"Other logs" = "Autres journaux";
+"Apple telemetry" = "Télémétrie Apple";
+"Outside the verdict" = "Hors verdict";
+"Reset records, resource reports, simulated crashes: listed, never judged." = "Relevés de redémarrage, rapports de ressources, plantages simulés : listés, jamais jugés.";
+"Usage statistics iOS collects for Apple: set aside from the verdict." = "Statistiques d'usage qu'iOS collecte pour Apple : écartées du verdict.";
+"Device" = "Appareil";
+"Free version: %lld of %lld logs open." = "Version gratuite : %lld journaux ouverts sur %lld.";
+"Go Pro" = "Passer à Pro";
+"USB tools are missing from this copy of the app: reinstall iCrashDiag." = "Les outils USB manquent dans cette copie de l'application : réinstallez iCrashDiag.";
+"The USB tools are missing from this copy of iCrashDiag. Reinstall the app." = "Les outils USB manquent dans cette copie d'iCrashDiag. Réinstallez l'application.";
+"Click to reload this session" = "Cliquer pour rouvrir cette analyse";
+"Folder not found — use Locate to point to it" = "Dossier introuvable : utilisez « Retrouver le dossier… »";
+"Locate folder…" = "Retrouver le dossier…";
+"%lld logs" = "%lld journaux";
+
+/* Liste */
+"Choose a log" = "Choisissez un journal";
+"Each line says what happened; its detail shows what the log says and what to do." = "Chaque ligne dit ce qui s'est passé ; son détail montre ce que dit le journal et quoi faire.";
+"Search these logs" = "Rechercher dans ces journaux";
+"Newest first" = "Plus récents d'abord";
+"Oldest first" = "Plus anciens d'abord";
+"Order" = "Ordre";
+"Order of the list" = "Ordre de la liste";
+"No log here" = "Aucun journal ici";
+"^[%lld log](inflect: true) locked" = "^[%lld journal verrouillé](inflect: true)";
+"The free version opens the 10 most recent. The verdict counts them all." = "La version gratuite ouvre les 10 plus récents. Le verdict les compte tous.";
+"Locked: Pro" = "Verrouillé : Pro";
+"The iPhone restarted" = "L'iPhone a redémarré";
+
+/* Ligne d'un journal (LogSummary) */
+"%@ not responding" = "%@ muet";
+"sensor %@ missing" = "capteur %@ absent";
+"sensors %@ missing" = "capteurs %@ absents";
+"Update error %d" = "Erreur de mise à jour %d";
+"largest process: %@" = "plus gros processus : %@";
+
+/* Détail d'un journal */
+"What the log says" = "Ce que dit le journal";
+"Likely causes" = "Causes probables";
+"Repair" = "Réparation";
+"Check after repair" = "Contrôle après réparation";
+"No known cause" = "Aucune cause connue";
+"No pattern of the knowledge base matches this log. Copy it for an AI, or send it so the base learns it." = "Aucune fiche de la base ne correspond à ce journal. Copiez-le pour une IA, ou envoyez-le pour que la base l'apprenne.";
+"Sent, thank you" = "Envoyé, merci";
+"Send to improve the knowledge base" = "Envoyer pour enrichir la base";
+"Full text" = "Texte complet";
+"Hide full text" = "Masquer le texte";
+"Copy for an AI" = "Copier pour une IA";
+"Copies the diagnosis and the raw panic as Markdown" = "Copie le diagnostic et la panique brute en Markdown";
+"Show in Finder" = "Afficher dans le Finder";
+"Share…" = "Partager…";
+"Did this cause help?" = "Cette cause vous a-t-elle aidé ?";
+"Helpful" = "Utile";
+"Not helpful" = "Pas utile";
+"confidence %lld %%" = "confiance %lld %%";
+"the iPhone restarted" = "l'iPhone a redémarré";
+"outside the verdict" = "hors verdict";
+"Part: %@" = "Pièce : %@";
+"Missing sensor: %@" = "Capteur absent : %@";
+"Service not responding: %@" = "Service muet : %@";
+"Update step: %@" = "Étape de la mise à jour : %@";
+"Process stopped: %@" = "Processus arrêté : %@";
+"Reason: %@" = "Raison : %@";
+"Largest process: %@" = "Plus gros processus : %@";
+"Process: %@" = "Processus : %@";
+"Exception: %@" = "Exception : %@";
+"Termination: %@" = "Fin : %@";
+"GPU restart: %@" = "Redémarrage GPU : %@";
+
+/* Synthèse */
+"^[**%lld** file](inflect: true) read: ^[**%lld** fault](inflect: true) analysed, ^[**%lld** other log](inflect: true) listed without verdict, ^[**%lld** Apple telemetry file](inflect: true) set aside." = "^[**%lld** fichier lu](inflect: true) : ^[**%lld** panne analysée](inflect: true), ^[**%lld** autre journal listé](inflect: true) sans verdict, ^[**%lld** télémétrie Apple écartée](inflect: true).";
+"confidence **%lld %%**" = "confiance **%lld %%**";
+"Part to check: **%@**" = "Pièce à contrôler : **%@**";
+"**%lld** of the ^[%lld fault](inflect: true)" = "**%lld** des ^[%lld panne](inflect: true)";
+/* WHY « fois » : l'accord automatique ne connaît pas « redémarrage » (il écrivait « 276 redémarrage »). */
+"The iPhone restarted ^[%lld time](inflect: true) in ^[%lld day](inflect: true)" = "L'iPhone a redémarré %lld fois en ^[%lld jour](inflect: true)";
+"No known cause for the ^[%lld fault](inflect: true)." = "Aucune cause connue pour les ^[%lld panne](inflect: true).";
+"What to do" = "Que faire";
+"The repair steps show once a log of this cause is open. Pro opens every log." = "Les étapes de réparation s'affichent dès qu'un journal de cette cause est ouvert. Pro ouvre tous les journaux.";
+"Cause" = "Cause";
+"Part" = "Pièce";
+"Faults" = "Pannes";
+"Faults no pattern of the knowledge base explains" = "Pannes qu'aucune fiche de la base n'explique";
+"Other causes" = "Autres causes";
+"Faults per day" = "Pannes par jour";
+"Faults per week" = "Pannes par semaine";
+"Faults per month" = "Pannes par mois";
+"Peak: %lld faults on %@" = "Pic : %lld pannes le %@";
+"Peak: %lld faults, from %@" = "Pic : %lld pannes, à partir du %@";
+"Evidence in the ^[%lld log](inflect: true) of this cause" = "Preuves dans les ^[%lld journal](inflect: true) de cette cause";
+"Panic line" = "Ligne de panique";
+"Missing sensor" = "Capteur absent";
+"Silent service" = "Service muet";
+"Also check" = "À contrôler aussi";
+"^[%lld fault](inflect: true) analysed in ^[%lld file](inflect: true)." = "^[%lld panne analysée](inflect: true) dans ^[%lld fichier](inflect: true).";
+"And ^[%lld minor fault](inflect: true), in the logs." = "Et ^[%lld panne mineure](inflect: true), dans les journaux.";
+"Sensor **%@** missing" = "Capteur **%@** absent";
+"**%@** silent" = "**%@** muet";
+"“%@”" = "« %@ »";
+"in its log" = "dans son journal";
+"in each of its logs" = "dans chacun de ses journaux";
+"in %lld of the ^[%lld log](inflect: true)" = "dans %lld des ^[%lld journal](inflect: true)";
+
+/* Fenêtre */
+"Settings" = "Réglages";
+"Open Settings (⌘,)" = "Ouvrir les réglages (⌘,)";
+"Error" = "Erreur";
+"OK" = "OK";
+"^[%lld file](inflect: true)" = "^[%lld fichier](inflect: true)";
+"^[%lld log](inflect: true)" = "^[%lld journal](inflect: true)";
+"Copy as Markdown" = "Copier en Markdown";
+"Save as Markdown…" = "Enregistrer en Markdown…";
+"Save as JSON…" = "Enregistrer en JSON…";
+"Export PDF…" = "Exporter en PDF…";
+"Export the report" = "Exporter le rapport";
+"Export the report — requires Pro" = "Exporter le rapport : réservé à Pro";
+"JSON export failed: %@" = "L'export JSON a échoué : %@";
+
+/* Réglages › À propos */
+"Found a hardware issue?" = "Une panne matérielle trouvée ?";
+"Share iCrashDiag with your repair community — it's free to try." = "Parlez d'iCrashDiag à vos collègues réparateurs : l'essai est gratuit.";
+"Dismiss" = "Masquer";
+
+/* Barre latérale (refonte du 23/11/2026) */
+"Plug in an iPhone to read it." = "Branchez un iPhone pour le lire.";
+"Import logs" = "Importer des journaux";
+"Try with sample logs" = "Essayer avec des journaux d'exemple";
+"Expanded" = "Déplié";
+"Collapsed" = "Replié";
+"Pro" = "Pro";
+"Free version" = "Version gratuite";
+"Remove from history" = "Retirer de l'historique";
+"Clear search" = "Effacer la recherche";
+
+/* Page d'accueil (refonte du 23/11/2026) */
+"Plug in an iPhone, or open its logs" = "Branchez un iPhone, ou ouvrez ses journaux";
+"iCrashDiag reads the iPhone through the cable, then explains its faults from its crash logs." = "iCrashDiag lit l'iPhone par le câble, puis explique ses pannes à partir de ses journaux.";
+"Plug in the iPhone" = "Branchez l'iPhone";
+"Unlock it and tap Trust on its screen. Its identity, battery and storage appear here, with its screen live." = "Déverrouillez-le et touchez « Se fier » sur son écran. Son identité, sa batterie et son stockage s'affichent ici, avec son écran en direct.";
+"Waiting for an iPhone…" = "En attente d'un iPhone…";
+"Open a folder of logs" = "Ouvrez un dossier de journaux";
+"The .ips files of Settings › Privacy & Security › Analytics & Improvements › Analytics Data, copied to the Mac." = "Les fichiers .ips de Réglages › Confidentialité et sécurité › Analyse et améliorations › Données d'analyse, copiés sur le Mac.";
+"Choose a folder…" = "Choisir un dossier…";
+"Or drop a folder of .ips files anywhere in this window." = "Ou déposez un dossier de fichiers .ips n'importe où dans cette fenêtre.";
+
+/* Page Appareil (refonte du 23/11/2026) */
+"Battery" = "Batterie";
+"health" = "santé";
+"estimated" = "estimé";
+"Computed from the capacities the battery reports: Settings may differ by a point or two." = "Calculée à partir des capacités que la batterie annonce : Réglages peut différer d'un ou deux points.";
+"Charge cycles" = "Cycles de charge";
+"Charge level" = "Niveau de charge";
+"%lld %%, charging" = "%lld %%, en charge";
+"Design capacity" = "Capacité d'origine";
+"Full charge capacity" = "Capacité à pleine charge";
+"Temperature" = "Température";
+"Voltage" = "Tension";
+"Storage" = "Stockage";
+"used of %@" = "utilisés sur %@";
+"The capacity on the box minus the free space: iOS counts its own system apart." = "La capacité de la boîte moins l'espace libre : iOS compte son système à part.";
+"Capacity" = "Capacité";
+"Used" = "Utilisé";
+"Free" = "Libre";
+"Security" = "Sécurité";
+"Activation" = "Activation";
+"Activated" = "Activé";
+"Not activated" = "Non activé";
+"Find My" = "Localiser";
+"On" = "Activé";
+"Off" = "Désactivé";
+"Passcode" = "Code";
+"Asked" = "Demandé";
+"Not asked" = "Non demandé";
+"Supervised (MDM)" = "Supervisé (MDM)";
+"Yes" = "Oui";
+"No" = "Non";
+"Identity" = "Identité";
+"Model" = "Modèle";
+"Model number" = "Référence";
+"Regulatory model" = "Modèle réglementaire";
+"Identifier" = "Identifiant";
+"Colour" = "Couleur";
+"Serial number" = "Numéro de série";
+"IMEI" = "IMEI";
+"IMEI 2" = "IMEI 2";
+"Modem firmware" = "Firmware du modem";
+"Wi-Fi address" = "Adresse Wi-Fi";
+"Bluetooth address" = "Adresse Bluetooth";
+"Parts" = "Pièces";
+"Screen" = "Écran";
+"Camera" = "Caméra";
+"Face ID / Touch ID" = "Face ID / Touch ID";
+"Logic board" = "Carte mère";
+"Apple no longer gives the serial numbers of the parts over the cable since iOS %@." = "Apple ne donne plus les numéros de série des pièces par le câble depuis iOS %@.";
+"This iPhone does not give the serial numbers of its parts over the cable." = "Cet iPhone ne donne pas les numéros de série de ses pièces par le câble.";
+"On the iPhone: Settings › General › About › Parts and Service History." = "Sur l'iPhone : Réglages › Général › Informations › Historique des pièces et réparations.";
+"Mac not trusted" = "Mac non approuvé";
+"iPhone locked" = "iPhone verrouillé";
+"Not given since iOS %@" = "Non fourni depuis iOS %@";
+"Not given" = "Non fourni";
+"Unreadable" = "Illisible";
+"Reading…" = "Lecture…";
+"Crash logs not read yet" = "Journaux de pannes pas encore lus";
+"Read them to explain the restarts and faults of this iPhone." = "Lisez-les pour expliquer les redémarrages et les pannes de cet iPhone.";
+"Read its logs" = "Lire ses journaux";
+"Reading its crash logs…" = "Lecture de ses journaux de pannes…";
+"Reading its logs…" = "Lecture des journaux…";
+"Copying the logs from the iPhone. They stay on it." = "Copie des journaux depuis l'iPhone. Ils y restent.";
+"Logs read: %lld / %lld" = "Journaux lus : %1$lld / %2$lld";
+"Building the verdict…" = "Calcul du verdict…";
+"Its logs" = "Ses journaux";
+"See the logs" = "Voir les journaux";
+"Back to %@" = "Retour à %@";
+"Reading the iPhone…" = "Lecture de l'iPhone…";
+"Identity, battery, storage and security appear in a few seconds." = "Identité, batterie, stockage et sécurité s'affichent dans quelques secondes.";
+"This Mac is not trusted yet" = "Ce Mac n'est pas encore approuvé";
+"Ask the iPhone, then tap Trust on it and enter its passcode. Its details appear here on their own." = "Demandez à l'iPhone, puis touchez « Se fier » dessus et saisissez son code. Ses détails s'affichent ici d'eux-mêmes.";
+"Ask the iPhone" = "Demander à l'iPhone";
+"Read it again" = "Relire l'iPhone";
+"Waiting for Trust" = "Attend « Se fier »";
+"Does not answer" = "Ne répond pas";
+"No iPhone detected. Connect it with a USB cable." = "Aucun iPhone détecté. Branchez-le avec un câble USB.";
+"Connecting to the screen…" = "Connexion à l'écran…";
+"macOS asks to allow the camera: the iPhone's screen arrives through it, like in QuickTime." = "macOS demande d'autoriser la caméra : l'écran de l'iPhone arrive par elle, comme dans QuickTime.";
+"Screen not allowed" = "Écran non autorisé";
+"Allow iCrashDiag in System Settings › Privacy › Camera." = "Autorisez iCrashDiag dans Réglages Système › Confidentialité › Caméra.";
+"Open Settings" = "Ouvrir les Réglages";
+"Screen unavailable" = "Écran indisponible";
+"The screen appears once this Mac is trusted." = "L'écran s'affiche une fois ce Mac approuvé.";
+"Unlock the iPhone" = "Déverrouillez l'iPhone";
+"Enter its passcode, then tap Trust if it asks. Its details appear here on their own." = "Saisissez son code, puis touchez « Se fier » s'il le demande. Ses détails s'affichent ici d'eux-mêmes.";
+"The iPhone does not answer" = "L'iPhone ne répond pas";
+"Unplug it and plug it in again. Detail: %@" = "Débranchez-le puis rebranchez-le. Détail : %@";
+
+/* Panels (2026-11-23): ribbons, the cause, the state of the plugged iPhone */
+"Unlock it, then Trust." = "Déverrouillez-le, puis « Se fier ».";
+"Its identity, battery and storage appear here, with its screen live." = "Son identité, sa batterie et son stockage s'affichent ici, avec son écran en direct.";
+"%lld of %lld logs open." = "%lld journaux ouverts sur %lld.";
+"Licence" = "Licence";
+"Restarts" = "Redémarrages";
+"Days" = "Jours";
+"Confidence" = "Confiance";
+"Last fault" = "Dernière panne";
+"Last log" = "Dernier journal";
+"Open ^[%lld log](inflect: true)" = "Ouvrir ^[%lld journal](inflect: true)";
+"Explains %lld of the ^[%lld fault](inflect: true)" = "Explique %lld des ^[%lld panne](inflect: true)";
+"Read through the cable" = "Lu par le câble";
+"Being read…" = "En cours de lecture…";
+"Locked" = "Verrouillé";
+"Not answering" = "Ne répond pas";
+"Health" = "Santé";

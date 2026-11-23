@@ -372,6 +372,10 @@ private struct AboutTab: View {
                 .padding(.top, 24)
                 .padding(.bottom, 20)
 
+                SpreadWordBanner()
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 16)
+
                 Divider().padding(.horizontal, 24)
 
                 // Changelog
@@ -395,6 +399,43 @@ private struct AboutTab: View {
     }
 }
 
+/// "Share iCrashDiag" — moved here from the analysis screen, where it sat between a hardware
+/// verdict and its repair steps.
+private struct SpreadWordBanner: View {
+    @AppStorage("iCrashDiag.spreadWordDismissed") private var dismissed = false
+
+    var body: some View {
+        if !dismissed {
+            HStack(spacing: 12) {
+                Image(systemName: "heart.fill")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Found a hardware issue?", bundle: .module)
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                    Text("Share iCrashDiag with your repair community — it's free to try.", bundle: .module)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    dismissed = true
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Dismiss", bundle: .module))
+            }
+            .padding(10)
+            .background(Color.orange.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.orange.opacity(0.2), lineWidth: 1))
+        }
+    }
+}
+
 private struct ChangelogVersionSection: View {
     let entry: ChangelogEntry
 
@@ -403,7 +444,7 @@ private struct ChangelogVersionSection: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("v\(entry.version)")
                     .font(.system(.subheadline, design: .monospaced).weight(.semibold))
-                Text(entry.date)
+                Text(entry.displayDate)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -434,11 +475,13 @@ struct ChangelogItemRow: View {
                     .foregroundStyle(item.color)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.callout).fontWeight(.semibold)
-                Text(item.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(item.localizedTitle).font(.callout).fontWeight(.semibold)
+                if !item.localizedDetail.isEmpty {
+                    Text(item.localizedDetail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 0)
         }

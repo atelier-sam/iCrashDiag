@@ -16,25 +16,76 @@ enum LoadingStage: Equatable {
 @MainActor
 final class AppViewModel {
     var crashLogs: [CrashLog] = [] {
-        didSet {
-            _categoryCounters = nil
-            _severityCounters = nil
-        }
+        didSet { _overview = nil }
     }
-    @ObservationIgnored private var _categoryCounters: [(CrashCategory, Int)]? = nil
-    @ObservationIgnored private var _severityCounters: [(Severity, Int)]? = nil
+    var analysisReport: AnalysisReport? {
+        didSet { _overview = nil }
+    }
+    @ObservationIgnored private var _overview: AnalysisOverview?
+
+    /// What the window shows (see `AnalysisScope`). Change it through `show(_:)`.
+    private(set) var scope: AnalysisScope = .synthesis
     var selectedCrashID: UUID?
-    var selectedCategory: CrashCategory?
-    var selectedSeverity: Severity?
-    var showRebootsOnly: Bool = false
-    var quickFilter: QuickFilter = .all
     var searchText = ""
-    var sortOrder: SortOrder = .dateDescending
-    var analysisReport: AnalysisReport?
+    /// List order: the only sort left. WHY: severity / category / confidence sorts duplicated
+    /// what the scopes now show, and broke the day grouping.
+    var newestFirst = true
+    /// Name of what is analysed (folder name, session label or "iPhone (USB)"), shown in the sidebar.
+    private(set) var sourceLabel: String?
+    /// Folder the logs were read from, to show a log in the Finder.
+    private(set) var sourceFolderURL: URL?
     var isLoading = false
     var loadingStage: LoadingStage = .idle
     var usbAvailable = false
-    var connectedDevice: DeviceInfo?
+
+    /// The plugged iPhones and what the probe has read of each (a pure reducer, see
+    /// `DeviceRoster`: a late report from an unplugged iPhone is refused there).
+    private(set) var devices = DeviceRoster()
+    /// The selected iPhone as the device page and the rail show it: its last report, or a
+    /// "checking" one until the probe's first answer.
+    var deviceReport: DeviceReport? {
+        devices.selectedReport ?? devices.selectedUDID.map { DeviceReport.pending(udid: $0) }
+    }
+    /// The live screen, copied from `screenMirror` (deliberately not observable itself).
+    private(set) var mirrorState: MirrorState = .idle
+    @ObservationIgnored let screenMirror: ScreenMirror
+    /// Reads one iPhone, reports more and more complete (`DeviceProbe.probe`). Injected by the
+    /// tests and the capture bench: no process, no phone, no camera.
+    typealias DeviceReader = @Sendable (_ udid: String, _ knowledgeBase: KnowledgeBase) -> AsyncStream<DeviceReport>
+    @ObservationIgnored private let readDevice: DeviceReader
+    @ObservationIgnored private let deviceProbe = DeviceProbe()
+    @ObservationIgnored private var probeTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var mirroredUDID: String?
+    /// Connections already announced / already pulled automatically: once per plug, not once
+    /// per report (the probe sends several, more and more complete).
+    @ObservationIgnored private var announced: Set<DeviceRoster.Ticket> = []
+    @ObservationIgnored private var autoPulled: Set<DeviceRoster.Ticket> = []
+    /// Copies the crash logs of one iPhone into a folder (`idevicecrashreport` in the app).
+    /// Injected by the tests and the capture bench: they copy the bundled samples instead.
+    typealias LogExtractor = @Sendable (_ udid: String, _ directory: URL) -> (success: Bool, output: String)
+    @ObservationIgnored private let extractLogs: LogExtractor
+    /// True when `extractLogs` is the real tool, which may be missing from a broken copy.
+    @ObservationIgnored private let extractsWithUSBTools: Bool
+    /// Whether a trusted iPhone's logs are read as soon as it is plugged (Settings).
+    @ObservationIgnored private let autoCaptureEnabled: @MainActor () -> Bool
+
+    /// The two pages of the window when an iPhone is plugged: its own page, or the logs browser.
+    ///
+    /// WHY `.device` apart from `scope`: the plugged iPhone's page exists before any analysis,
+    /// and `AnalysisScope` only means something with one. Once its logs are read, its page and
+    /// the synthesis are ONE page (`PhonePage`, `showsPluggedDevice`) — Sam, 2026-11-23:
+    /// « les appareils et les diagnostics… pour moi, c'est globalement la même chose… sur la
+    /// même interface de base. Ensuite, il suffit juste de cliquer sur la partie diagnostic ».
+    enum Page: Equatable, Sendable { case device, analysis }
+    var page: Page = .analysis
+    /// Raised by the rail's "+" menu and by ⌘O; `ContentView` owns the folder picker.
+    var showsFolderPicker = false
+    /// The iPhone the current analysis was pulled from, so its page can show the logs' verdict.
+    /// Set as soon as its import starts. Nil for a folder, a session or a sample.
+    private(set) var analysedDeviceUDID: String?
+    /// The iPhone whose logs are being read (extraction, then analysis): its page shows the
+    /// reading in place of the full-window loading curtain.
+    private(set) var readingUDID: String?
     var errorMessage: String?
     var sessionHistory: [AnalysisSession] = []
     var watchedFolderURL: URL?
@@ -43,7 +94,9 @@ final class AppViewModel {
 
     let licenseService = LicenseService.shared
 
-    private let historyStore = SessionHistoryStore.shared
+    /// Injected by the tests and the capture bench: an import there must never write into the
+    /// technician's own history.
+    private let historyStore: SessionHistoryStore
     private let folderWatcher = FolderWatcher()
     nonisolated(unsafe) private var licenseObservers: [any NSObjectProtocol] = []
 
@@ -88,7 +141,22 @@ final class AppViewModel {
     let usbService = USBDeviceService()
     let exportService = ExportService()
 
-    init() {
+    /// Every parameter stays at its default in the app: the real probe, the real AVFoundation
+    /// capture, `idevicecrashreport`, the Settings switch, the technician's history.
+    init(readDevice: DeviceReader? = nil, captureBackend: (any CaptureBackend)? = nil,
+         extractLogs: LogExtractor? = nil, autoCapture: (@MainActor () -> Bool)? = nil,
+         historyStore: SessionHistoryStore = .shared) {
+        let probe = DeviceProbe()
+        self.readDevice = readDevice ?? { udid, kb in probe.probe(udid: udid, knowledgeBase: kb) }
+        self.screenMirror = ScreenMirror(backend: captureBackend ?? AVFoundationCaptureBackend())
+        // A fresh service: `self.usbService` cannot be read before every property is set, and
+        // the service holds no state.
+        self.extractLogs = extractLogs ?? { udid, directory in
+            USBDeviceService().extractCrashLogs(udid: udid, to: directory)
+        }
+        self.extractsWithUSBTools = extractLogs == nil
+        self.autoCaptureEnabled = autoCapture ?? { AppSettings.shared.autoCaptureLogs }
+        self.historyStore = historyStore
         let kb = KnowledgeBase()
         self.knowledgeBase = kb
         self.parserEngine = CrashParserEngine(knowledgeBase: kb)
@@ -114,96 +182,97 @@ final class AppViewModel {
             }
         }
         licenseObservers = [activatedToken, deactivatedToken]
+        screenMirror.onStateChange = { [weak self] state in self?.mirrorState = state }
     }
 
     deinit {
         licenseObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
-    var rebootEvents: [CrashLog] {
-        crashLogs.filter(\.isRebootEvent).sorted { $0.timestamp > $1.timestamp }
+    /// Every number of the analysis screen, computed once per report (see `AnalysisOverview`).
+    var overview: AnalysisOverview? {
+        guard let report = analysisReport else { return nil }
+        if let cached = _overview { return cached }
+        let made = AnalysisOverview.make(logs: crashLogs, report: report)
+        _overview = made
+        return made
     }
 
-    var rebootCount: Int { rebootEvents.count }
-
-    var filteredCrashLogs: [CrashLog] {
-        var logs = crashLogs
-
-        // Quick filter (overrides sidebar filters)
-        switch quickFilter {
-        case .all: break
-        case .hardware: logs = logs.filter { $0.diagnosis?.severity == .hardware }
-        case .critical: logs = logs.filter { $0.diagnosis?.severity == .critical }
-        case .today:
-            let start = Calendar.current.startOfDay(for: Date())
-            logs = logs.filter { $0.timestamp >= start }
-        case .reboots: logs = logs.filter(\.isRebootEvent)
-        }
-
-        // Sidebar filters (only apply when quickFilter == .all)
-        if quickFilter == .all {
-            if showRebootsOnly { logs = logs.filter(\.isRebootEvent) }
-            if let cat = selectedCategory { logs = logs.filter { $0.category == cat } }
-            if let sev = selectedSeverity { logs = logs.filter { $0.diagnosis?.severity == sev } }
-        }
-
-        if !searchText.isEmpty {
-            let query = searchText.lowercased()
-            logs = logs.filter { crash in
-                crash.fileName.lowercased().contains(query) ||
-                crash.category.rawValue.lowercased().contains(query) ||
-                (crash.diagnosis?.title.lowercased().contains(query) ?? false) ||
-                crash.missingSensors.joined(separator: " ").lowercased().contains(query) ||
-                (crash.faultingService?.lowercased().contains(query) ?? false) ||
-                (crash.processName?.lowercased().contains(query) ?? false)
-            }
-        }
-        switch sortOrder {
-        case .dateDescending: logs.sort { $0.timestamp > $1.timestamp }
-        case .dateAscending:  logs.sort { $0.timestamp < $1.timestamp }
-        case .severity:
-            let order: [Severity] = [.critical, .hardware, .software, .informational]
-            logs.sort { a, b in
-                let ai = order.firstIndex(of: a.diagnosis?.severity ?? .informational) ?? 3
-                let bi = order.firstIndex(of: b.diagnosis?.severity ?? .informational) ?? 3
-                return ai < bi
-            }
-        case .category: logs.sort { $0.category.rawValue < $1.category.rawValue }
-        case .confidence:
-            logs.sort { ($0.diagnosis?.confidencePercent ?? 0) > ($1.diagnosis?.confidencePercent ?? 0) }
-        }
-        return logs
+    /// The logs of the current scope, searched and in the chosen order.
+    var scopedLogs: [CrashLog] {
+        scope.logs(in: crashLogs, search: searchText, newestFirst: newestFirst)
     }
 
     var selectedCrash: CrashLog? {
         crashLogs.first { $0.id == selectedCrashID }
     }
 
-    var categoryCounters: [(CrashCategory, Int)] {
-        if let cached = _categoryCounters { return cached }
-        var counts: [CrashCategory: Int] = [:]
-        for c in crashLogs { counts[c.category, default: 0] += 1 }
-        let result = CrashCategory.allCases.compactMap { cat -> (CrashCategory, Int)? in
-            guard let count = counts[cat], count > 0 else { return nil }
-            return (cat, count)
-        }
-        _categoryCounters = result
-        return result
+    // MARK: - The plugged iPhone and its logs
+
+    /// True when the loaded analysis is the plugged iPhone's own logs: its page and the
+    /// synthesis are then one page, and the rail has one entry for both.
+    var analysisIsOfPluggedDevice: Bool {
+        analysedDeviceUDID != nil && analysedDeviceUDID == devices.selectedUDID
     }
 
-    var severityCounters: [(Severity, Int)] {
-        if let cached = _severityCounters { return cached }
-        var counts: [Severity: Int] = [:]
-        for c in crashLogs {
-            let sev = c.diagnosis?.severity ?? .informational
-            counts[sev, default: 0] += 1
+    /// True when the window shows the plugged iPhone's page (`PhonePage` with its screen).
+    var showsPluggedDevice: Bool {
+        guard deviceReport != nil else { return false }
+        if page == .device || analysisReport == nil { return true }
+        return analysisIsOfPluggedDevice && scope == .synthesis
+    }
+
+    /// The rail's iPhone card: its page, with its logs' verdict when they are the ones loaded.
+    func showPluggedDevice() {
+        if analysisIsOfPluggedDevice { show(.synthesis) } else { page = .device }
+    }
+
+    /// True while the logs of `udid` are copied and analysed.
+    func isReadingLogs(of udid: String) -> Bool { readingUDID == udid }
+
+    /// The plugged iPhone's logs are being read: its page says so, no curtain over the window.
+    var isReadingPluggedDevice: Bool {
+        readingUDID != nil && readingUDID == devices.selectedUDID
+    }
+
+    /// Shows a scope. A list opens on its first readable log, so the detail pane is never empty
+    /// when there is something to read.
+    func show(_ newScope: AnalysisScope) {
+        page = .analysis
+        scope = newScope
+        searchText = ""
+        selectedCrashID = scopedLogs.first { !isLocked($0) }?.id
+    }
+
+    /// The file of `crash` on disk, searched in the analysed folder and its subfolders
+    /// (the parser reads them recursively). Nil for a sample or a removed folder.
+    func fileURL(of crash: CrashLog) -> URL? {
+        guard let folder = sourceFolderURL else { return nil }
+        let direct = folder.appendingPathComponent(crash.fileName)
+        if FileManager.default.fileExists(atPath: direct.path) { return direct }
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
+        while let url = files?.nextObject() as? URL {
+            if url.lastPathComponent == crash.fileName { return url }
         }
-        let result = Severity.allCases.compactMap { sev -> (Severity, Int)? in
-            guard let count = counts[sev], count > 0 else { return nil }
-            return (sev, count)
+        return nil
+    }
+
+    /// Opens a log from the list; a locked one opens the Pro offer instead.
+    func select(_ crash: CrashLog) {
+        if isLocked(crash) {
+            showLicenseGate = true
+        } else {
+            selectedCrashID = crash.id
         }
-        _severityCounters = result
-        return result
+    }
+
+    /// Back to the synthesis, nothing selected: used when a new folder or session is loaded.
+    private func resetScope() {
+        page = .analysis
+        analysedDeviceUDID = nil
+        scope = .synthesis
+        searchText = ""
+        selectedCrashID = nil
     }
 
     // MARK: - Import (Batched Progressive Streaming)
@@ -212,18 +281,62 @@ final class AppViewModel {
     // IDs of crash logs locked behind Pro (beyond the 10-file cap)
     private(set) var lockedCrashIDs: Set<UUID> = []
 
+    /// Session cache file names. The suffix is the analysis schema: bump it whenever parsing,
+    /// classification or the report changes, so a session saved by an older build is re-analysed
+    /// from its copied .ips files instead of showing a stale verdict.
+    /// v2 (1.4.0 dev): telemetry split out, panic reason matching, four-level verdict.
+    /// v3 (1.4.0): simulated reports are not faults; patterns counted over faults only.
+    /// v4 (1.4.0): dates from file names, digit-edged keywords, readable component names; the
+    /// knowledge-base version is stored beside the cache (`kbCacheName`).
+    static let crashCacheName = "crashlogs.v4.json"
+    static let reportCacheName = "report.v4.json"
+    /// Version of the knowledge base the cached diagnoses come from. WHY: the KB is updated over
+    /// the air without an app release; a session cached before an update kept its old verdict.
+    static let kbCacheName = "knowledge-version.v4.txt"
+
+    /// Free tier: the 10 most recent logs that are not telemetry stay open, the rest is locked.
+    /// WHY not the first 10 files of any kind: with analytics mixed in, a free user could get
+    /// ten Siri feedback files and none of the panics.
+    func freeCapLockedIDs(for logs: [CrashLog]) -> Set<UUID> {
+        guard !licenseService.isPro else { return [] }
+        let lockable = logs.filter { !$0.category.isTelemetry }
+        return Set(lockable.dropFirst(Self.freeFileCap).map(\.id))
+    }
+
     func isLocked(_ crash: CrashLog) -> Bool {
         !licenseService.isPro && lockedCrashIDs.contains(crash.id)
     }
 
     var lockedCount: Int { lockedCrashIDs.count }
 
-    func importFolder(url: URL, sourceLabel: String? = nil, saveToHistory: Bool = true) async {
+    /// Shows an analysis computed elsewhere, with the same locks and scope as an import.
+    /// WHY: the capture bench (`ScreenSnapshots`) renders the real screens from a folder without
+    /// writing a session to the user's history or copying files into Application Support.
+    func present(logs: [CrashLog], report: AnalysisReport, sourceLabel: String, folderURL: URL?) {
+        resetScope()
+        crashLogs = logs.sorted { $0.timestamp > $1.timestamp }
+        analysisReport = report
+        lockedCrashIDs = freeCapLockedIDs(for: crashLogs)
+        self.sourceLabel = sourceLabel
+        sourceFolderURL = folderURL
+    }
+
+    /// `device`: the iPhone the folder was pulled from, written into the session. WHY a
+    /// parameter: the session used to take the iPhone plugged in at that moment, so a customer's
+    /// folder opened while another phone charged was saved under that phone's name.
+    /// `deviceUDID`: the plugged iPhone these logs were just copied from (`pullFromUSB`); its
+    /// page shows their verdict.
+    func importFolder(url: URL, sourceLabel: String? = nil, saveToHistory: Bool = true,
+                      device: DeviceReport? = nil, deviceUDID: String? = nil) async {
         isLoading = true
         loadingStage = .scanning
         crashLogs = []
         lockedCrashIDs = []
         analysisReport = nil
+        resetScope()
+        analysedDeviceUDID = deviceUDID
+        self.sourceLabel = sourceLabel ?? url.lastPathComponent
+        sourceFolderURL = url
 
         let engine = parserEngine
         let diag = diagnosisEngine
@@ -278,10 +391,7 @@ final class AppViewModel {
         // Lock logs beyond free cap — but report is always computed from ALL logs
         // so the verdict ("hardware issue detected") reflects the true picture.
         // Details of locked logs are hidden behind the paywall in the UI.
-        let isPro = licenseService.isPro
-        if !isPro && crashLogs.count > Self.freeFileCap {
-            lockedCrashIDs = Set(crashLogs.dropFirst(Self.freeFileCap).map(\.id))
-        }
+        lockedCrashIDs = freeCapLockedIDs(for: crashLogs)
 
         let snapshot = crashLogs
         let report = await Task.detached(priority: .userInitiated) {
@@ -294,9 +404,7 @@ final class AppViewModel {
         }
 
         // Re-apply lock order after sort (sort changes dropFirst order)
-        if !isPro && crashLogs.count > Self.freeFileCap {
-            lockedCrashIDs = Set(crashLogs.dropFirst(Self.freeFileCap).map(\.id))
-        }
+        lockedCrashIDs = freeCapLockedIDs(for: crashLogs)
 
         loadingStage = .done(count: crashLogs.count)
         isLoading = false
@@ -324,21 +432,14 @@ final class AppViewModel {
             }
 
             // Cache parsed results so restore skips re-parsing
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .secondsSince1970
-            if let data = try? encoder.encode(crashLogs) {
-                try? data.write(to: storageURL.appendingPathComponent("crashlogs.json"), options: .atomic)
-            }
-            if let reportData = try? encoder.encode(analysisReport) {
-                try? reportData.write(to: storageURL.appendingPathComponent("report.json"), options: .atomic)
-            }
+            writeCache(to: storageURL)
 
             let session = AnalysisSession(
                 date: .now,
                 sourceLabel: label,
-                deviceName: connectedDevice?.name,
-                deviceModel: connectedDevice?.modelName,
-                iosVersion: connectedDevice?.osVersion,
+                deviceName: device?.name,
+                deviceModel: device?.modelName,
+                iosVersion: device?.osVersion,
                 crashes: crashLogs,
                 storedFolderPath: storageURL.path,
                 sourceFolderPath: url.path
@@ -360,29 +461,42 @@ final class AppViewModel {
             return
         }
 
-        let crashCache  = folderURL.appendingPathComponent("crashlogs.json")
-        let reportCache = folderURL.appendingPathComponent("report.json")
+        let crashCache  = folderURL.appendingPathComponent(Self.crashCacheName)
+        let reportCache = folderURL.appendingPathComponent(Self.reportCacheName)
+        let kbCache     = folderURL.appendingPathComponent(Self.kbCacheName)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
 
         if let cd = try? Data(contentsOf: crashCache),
-           let logs = try? decoder.decode([CrashLog].self, from: cd) {
+           let cachedLogs = try? decoder.decode([CrashLog].self, from: cd) {
+            resetScope()
+            sourceLabel = session.sourceLabel
+            sourceFolderURL = folderURL
+            let cachedKB = (try? String(contentsOf: kbCache, encoding: .utf8))?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let kbChanged = cachedKB != knowledgeBase.version
+
+            // A KB updated since the cache was written: diagnose again (no re-parse needed).
+            let engine = diagnosisEngine
+            let logs = kbChanged
+                ? await Task.detached(priority: .userInitiated) { engine.rediagnosed(cachedLogs) }.value
+                : cachedLogs
             // Instant restore — apply freemium cap before surfacing anything
             crashLogs = logs
             relockCrashes()
 
             // Report always covers ALL logs — shows the true verdict.
-            // Pro: use cached report (fast path). Free: always recompute from all logs
-            // to avoid stale caches that were computed from only the first 10 files.
-            if licenseService.isPro,
+            // Pro with an up-to-date cache: cached report (fast path). Otherwise recomputed from
+            // all logs, so a stale cache (old KB, or one computed from the first 10 files) never shows.
+            if licenseService.isPro, !kbChanged,
                let rd = try? Data(contentsOf: reportCache),
                let cachedReport = try? decoder.decode(AnalysisReport.self, from: rd) {
                 analysisReport = cachedReport
             } else {
-                analysisReport = diagnosisEngine.analyzeAll(crashes: logs)
+                analysisReport = await Task.detached(priority: .userInitiated) { engine.analyzeAll(crashes: logs) }.value
             }
+            if kbChanged { writeCache(to: folderURL) }
 
-            selectedCrashID = nil
             sessionHistory = historyStore.load()
             return
         }
@@ -392,16 +506,23 @@ final class AppViewModel {
 
         // After re-parse, write cache so next open is instant
         let storageURL = historyStore.sessionStorageURL(for: session.id)
-        let enc = JSONEncoder()
-        enc.dateEncodingStrategy = .secondsSince1970
-        if let data = try? enc.encode(crashLogs) {
-            try? data.write(to: storageURL.appendingPathComponent("crashlogs.json"), options: .atomic)
-        }
-        if let report = analysisReport, let rd = try? enc.encode(report) {
-            try? rd.write(to: storageURL.appendingPathComponent("report.json"), options: .atomic)
-        }
+        writeCache(to: storageURL)
         historyStore.updateStoredPath(id: session.id, path: storageURL.path)
         sessionHistory = historyStore.load()
+    }
+
+    /// Writes the session cache: parsed logs, report, and the KB version they were diagnosed with.
+    private func writeCache(to storageURL: URL) {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        if let data = try? encoder.encode(crashLogs) {
+            try? data.write(to: storageURL.appendingPathComponent(Self.crashCacheName), options: .atomic)
+        }
+        if let report = analysisReport, let data = try? encoder.encode(report) {
+            try? data.write(to: storageURL.appendingPathComponent(Self.reportCacheName), options: .atomic)
+        }
+        try? Data(knowledgeBase.version.utf8)
+            .write(to: storageURL.appendingPathComponent(Self.kbCacheName), options: .atomic)
     }
 
     /// Re-link a grayed-out session to a folder the user located manually
@@ -412,14 +533,7 @@ final class AppViewModel {
 
         // Cache results so next open is instant
         let storageURL = historyStore.sessionStorageURL(for: session.id)
-        let enc = JSONEncoder()
-        enc.dateEncodingStrategy = .secondsSince1970
-        if let data = try? enc.encode(crashLogs) {
-            try? data.write(to: storageURL.appendingPathComponent("crashlogs.json"), options: .atomic)
-        }
-        if let report = analysisReport, let rd = try? enc.encode(report) {
-            try? rd.write(to: storageURL.appendingPathComponent("report.json"), options: .atomic)
-        }
+        writeCache(to: storageURL)
         historyStore.updateStoredPath(id: session.id, path: storageURL.path)
         sessionHistory = historyStore.load()
     }
@@ -435,8 +549,9 @@ final class AppViewModel {
     }
 
     private func relockCrashes() {
-        guard !licenseService.isPro && crashLogs.count > Self.freeFileCap else { return }
-        lockedCrashIDs = Set(crashLogs.dropFirst(Self.freeFileCap).map(\.id))
+        let locked = freeCapLockedIDs(for: crashLogs)
+        guard !locked.isEmpty else { return }
+        lockedCrashIDs = locked
         showLicenseGate = true
     }
 
@@ -482,11 +597,28 @@ final class AppViewModel {
         }
     }
 
+    /// One entry point for every item handed to the app: Finder "Open With", `open -a`, a drop
+    /// on the window or on the Dock icon. A folder is analysed and watched; a .ips is added.
+    func open(_ url: URL) async {
+        let isFolder = url.hasDirectoryPath
+            || (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        if isFolder {
+            await importFolder(url: url)
+            startWatching(folder: url)
+        } else if url.pathExtension.lowercased() == "ips" {
+            await importSingleIPS(url: url)
+        }
+    }
+
     /// Import a single .ips file (e.g. double-clicked from Finder or drag-dropped)
     func importSingleIPS(url: URL) async {
         guard let crash = try? parserEngine.parseFile(url: url) else { return }
         var diagnosed = crash
         diagnosed.diagnosis = diagnosisEngine.diagnose(crash: crash)
+        if crashLogs.isEmpty {
+            sourceLabel = url.lastPathComponent
+            sourceFolderURL = url.deletingLastPathComponent()
+        }
         withAnimation(.easeOut(duration: 0.2)) {
             crashLogs.append(diagnosed)
             crashLogs.sort { $0.timestamp > $1.timestamp }
@@ -506,37 +638,118 @@ final class AppViewModel {
 
     // MARK: - USB
 
-    func pullFromUSB() async {
-        guard usbService.isAvailable else {
-            errorMessage = "libimobiledevice not found. Install: brew install libimobiledevice"
-            return
-        }
-        let devices = usbService.listDevices()
-        guard let udid = devices.first else {
-            errorMessage = "No iPhone detected. Connect via USB cable."
+    /// Extracts the crash logs of `requested`, else of the selected iPhone, and analyses them.
+    func pullFromUSB(udid requested: String? = nil) async {
+        guard !extractsWithUSBTools || usbService.isAvailable else {
+            errorMessage = NSLocalizedString("The USB tools are missing from this copy of iCrashDiag. Reinstall the app.",
+                                             bundle: .main, comment: "USB extraction unavailable")
             return
         }
         let svc = usbService
-        let kb = knowledgeBase
-        connectedDevice = await Task.detached(priority: .userInitiated) {
-            svc.deviceInfo(udid: udid, knowledgeBase: kb)
-        }.value
+        // Without the USB monitor (Settings › polling off) the roster is empty: ask the tool,
+        // off the main actor (it is a process).
+        var target = requested ?? devices.selectedUDID
+        if target == nil {
+            target = await Task.detached(priority: .userInitiated) { svc.listDevices().first }.value
+        }
+        guard let udid = target else {
+            errorMessage = NSLocalizedString("No iPhone detected. Connect it with a USB cable.",
+                                             bundle: .main, comment: "USB extraction without a device")
+            return
+        }
+        let device = devices.report(for: udid)
         isLoading = true
         loadingStage = .scanning
+        readingUDID = udid
+        defer { readingUDID = nil }
 
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("iCrashDiag-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
-        let result = usbService.extractCrashLogs(to: tempDir)
+        let extract = extractLogs
+        let result = await Task.detached(priority: .userInitiated) {
+            extract(udid, tempDir)
+        }.value
         if result.success {
-            let label = connectedDevice?.name ?? "iPhone (USB)"
-            await importFolder(url: tempDir, sourceLabel: label)
+            let label = device?.name ?? "iPhone (USB)"
+            await importFolder(url: tempDir, sourceLabel: label, device: device, deviceUDID: udid)
         } else {
             errorMessage = "USB extraction failed: \(result.output)"
             isLoading = false
             loadingStage = .idle
         }
+    }
+
+    // MARK: - Plugged iPhones
+
+    /// What `USBMonitor` saw. Starts one probe per new connection, forgets the gone ones.
+    /// Plugging the iPhone the window follows opens its page: the app is there for it.
+    func deviceEvent(_ event: DeviceRoster.Event) {
+        apply(devices.reduce(event))
+        if case .attached(let udid) = event, devices.selectedUDID == udid { page = .device }
+    }
+
+    /// The pairing card's button: the iPhone shows "Trust this computer?", then it is read again.
+    /// WHY only on a click: the probe never pairs by itself (`idevicepair validate`), so plugging
+    /// a customer's iPhone never pops the dialog behind the technician's back.
+    func askToTrust(udid: String) async {
+        let probe = deviceProbe
+        _ = await probe.pair(udid: udid)
+        deviceEvent(.reprobe(udid))
+    }
+
+    /// The device page shows the screen of `udid` (called when it appears or changes device).
+    func startMirroring(udid: String) {
+        mirroredUDID = udid
+        screenMirror.start(udid: udid)
+    }
+
+    /// The device page is gone: the iPhone shows a recording indicator while a session runs.
+    func stopMirroring() {
+        mirroredUDID = nil
+        screenMirror.stop()
+    }
+
+    private func apply(_ delta: DeviceRoster.Delta) {
+        for udid in delta.detached {
+            probeTasks.removeValue(forKey: udid)?.cancel()
+            announced = announced.filter { $0.udid != udid }
+            autoPulled = autoPulled.filter { $0.udid != udid }
+            if udid == mirroredUDID { stopMirroring() }
+        }
+        // The last iPhone is gone: back to the analysis, so the next plug does not jump pages.
+        if devices.selectedUDID == nil, page == .device { page = .analysis }
+        for ticket in delta.toProbe { startProbe(ticket) }
+    }
+
+    private func startProbe(_ ticket: DeviceRoster.Ticket) {
+        probeTasks[ticket.udid]?.cancel()
+        let stream = readDevice(ticket.udid, knowledgeBase)
+        // Cancelling this task ends the stream, which cancels the probe at its next step.
+        probeTasks[ticket.udid] = Task { [weak self] in
+            for await report in stream {
+                guard let self, !Task.isCancelled else { return }
+                if !self.devices.reduce(.report(report, ticket)).reportRejected {
+                    self.reportArrived(report, ticket: ticket)
+                }
+            }
+        }
+    }
+
+    /// Once per connection: the notification when its name is known, the reading of its logs
+    /// (on by default, Settings) when the Mac is trusted — extraction needs it.
+    /// WHY on by default (Sam, 2026-11-23): « de base, ça doit être lu quand on se connecte
+    /// aussi, pour voir s'il y a un problème de base. L'application est dédiée à ça. »
+    private func reportArrived(_ report: DeviceReport, ticket: DeviceRoster.Ticket) {
+        if let name = report.name, !announced.contains(ticket) {
+            announced.insert(ticket)
+            NotificationService.deviceConnected(name: name)
+        }
+        guard autoCaptureEnabled(), report.pairing == .paired, report.loaded.contains(.identity),
+              !isLoading, !autoPulled.contains(ticket) else { return }
+        autoPulled.insert(ticket)
+        Task { await pullFromUSB(udid: ticket.udid) }
     }
 
     // MARK: - Export
@@ -558,6 +771,25 @@ final class AppViewModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let md = exportService.generateMarkdown(crashes: crashLogs, report: report)
         try? md.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// JSON of every log and the report. WHY behind Pro like the others: it used to sit, ungated,
+    /// at the bottom of the overview — the free version exported what the Export menu locked.
+    func saveReportAsJSON() {
+        guard licenseService.isPro else { showLicenseGate = true; return }
+        guard let report = analysisReport else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "iCrashDiag-Report.json"
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try exportService.generateJSON(crashes: crashLogs, report: report,
+                                                      includeRawBody: AppSettings.shared.exportIncludeRawBody)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            errorMessage = String(format: NSLocalizedString("JSON export failed: %@", bundle: .main, comment: ""),
+                                  error.localizedDescription)
+        }
     }
 
     func exportPDF() {
@@ -583,8 +815,13 @@ final class AppViewModel {
     // MARK: - Sample Logs (demo / onboarding)
 
     func loadSamples() async {
-        guard let samplesURL = Bundle.module.resourceURL?.appendingPathComponent("samples") else { return }
+        guard let samplesURL = Self.bundledSamplesURL else { return }
         await importFolder(url: samplesURL, sourceLabel: "Sample Logs")
+    }
+
+    /// The four sample logs shipped in the app (also the tests' and the bench's fake iPhone).
+    static var bundledSamplesURL: URL? {
+        Bundle.module.resourceURL?.appendingPathComponent("samples")
     }
 
     // MARK: - USB Availability
@@ -597,10 +834,25 @@ final class AppViewModel {
 
     /// Reloads KnowledgeBase from disk (after an OTA update) without restarting the app.
     /// Also rebuilds parserEngine and diagnosisEngine so new patterns are used immediately.
+    /// Logs already on screen are diagnosed again: an update must change the open analysis too.
     func reloadKnowledgeBase() {
         let kb = KnowledgeBase()
         knowledgeBase = kb
         parserEngine = CrashParserEngine(knowledgeBase: kb)
         diagnosisEngine = DiagnosisEngine(knowledgeBase: kb)
+
+        guard !crashLogs.isEmpty else { return }
+        let engine = diagnosisEngine
+        let snapshot = crashLogs
+        Task {
+            let (logs, report) = await Task.detached(priority: .userInitiated) {
+                let logs = engine.rediagnosed(snapshot)
+                return (logs, engine.analyzeAll(crashes: logs))
+            }.value
+            // Another folder may have been opened meanwhile: only replace the same logs.
+            guard crashLogs.map(\.id) == snapshot.map(\.id) else { return }
+            crashLogs = logs
+            analysisReport = report
+        }
     }
 }

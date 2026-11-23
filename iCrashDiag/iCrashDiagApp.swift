@@ -17,6 +17,7 @@ struct iCrashDiagApp: App {
         }
     }
 
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var viewModel = AppViewModel()
     @State private var settings = AppSettings.shared
     @State private var showWhatsNew = false
@@ -30,17 +31,32 @@ struct iCrashDiagApp: App {
                 .preferredColorScheme(settings.colorScheme)
                 .task { await onLaunch() }
                 .sheet(isPresented: $showWhatsNew) {
-                    WhatsNewView()
+                    if let entry = Changelog.current { WhatsNewView(entry: entry) }
                 }
                 .sheet(isPresented: $showPermissions) {
                     PermissionOnboardingView()
                 }
-                .onOpenURL { url in
-                    guard url.pathExtension.lowercased() == "ips" else { return }
-                    Task { await viewModel.importSingleIPS(url: url) }
+                .onAppear {
+                    // Finder / `open -a` items go to this window (see AppDelegate for why).
+                    appDelegate.openHandler = { url in Task { await viewModel.open(url) } }
                 }
         }
         .defaultSize(width: 1260, height: 780)
+        // The rail and the pages reach the top edge; `WindowDragArea` moves the window.
+        .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(after: .newItem) {
+                Button {
+                    viewModel.showsFolderPicker = true
+                } label: {
+                    Text("Import Folder…", bundle: .module)
+                }
+                .keyboardShortcut("o", modifiers: .command)
+            }
+        }
+        // No scene claims opened items: AppDelegate hands them to the existing window. Without
+        // this, SwiftUI still created a window per item even though the delegate handled it.
+        .handlesExternalEvents(matching: [])
 
         // Native Settings window (Cmd+,)
         Settings {
@@ -78,8 +94,12 @@ struct iCrashDiagApp: App {
         let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         if settings.lastSeenVersion != appVersion {
             settings.lastSeenVersion = appVersion
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            showWhatsNew = true
+            // A build without notes (dev build between deliveries) shows nothing rather than the
+            // notes of an older version.
+            if Changelog.current != nil {
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                showWhatsNew = true
+            }
         }
 
         // USB polling
@@ -90,29 +110,16 @@ struct iCrashDiagApp: App {
 
     private func startUSBMonitor() async {
         await usbMonitor.start(interval: 3.0)
+        // The view model reads each iPhone (DeviceProbe) and owns the notification and the
+        // automatic extraction. WHY no `listDevices` here any more: it ran a process on the
+        // main actor at every unplug, and froze the window for up to its timeout.
         await usbMonitor.setCallbacks(
             onConnected: { @MainActor [self] udid in
                 viewModel.usbAvailable = true
-                let svc = viewModel.usbService
-                let kb = viewModel.knowledgeBase
-                let autoCap = settings.autoCaptureLogs
-                Task.detached(priority: .userInitiated) { [self] in
-                    let device = svc.deviceInfo(udid: udid, knowledgeBase: kb)
-                    await MainActor.run {
-                        self.viewModel.connectedDevice = device
-                        if let d = device {
-                            NotificationService.deviceConnected(name: d.name)
-                            if autoCap {
-                                Task { await self.viewModel.pullFromUSB() }
-                            }
-                        }
-                    }
-                }
+                viewModel.deviceEvent(.attached(udid))
             },
-            onDisconnected: { @MainActor [self] _ in
-                if viewModel.usbService.listDevices().isEmpty {
-                    viewModel.connectedDevice = nil
-                }
+            onDisconnected: { @MainActor [self] udid in
+                viewModel.deviceEvent(.detached(udid))
             }
         )
     }

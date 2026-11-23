@@ -24,6 +24,9 @@ enum NotificationService {
     }
 
     private static func send(title: String, body: String, id: String) {
+        // WHY: `UNUserNotificationCenter.current()` RAISES (uncaught NSException, process killed)
+        // outside an app bundle — the test runner, `swift run`. Found by `DevicePlugTests`.
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
