@@ -5,3 +5,15 @@ DerivedData/
 .swiftpm/
 iCrashDiag.app/
 node_modules/
+
+# The repository is PUBLIC. Local Worker state held a test licence record (key, device id,
+# e-mail) and was tracked from v1.3.0 until 2026-11-23: never again.
+.wrangler/
+# Built artefacts go to the Release, not to git.
+build/
+*.dmg
+*.zip
+# Agent instructions stay local in a public repository (Sam's rule, all projects).
+CLAUDE.md
+AGENTS.md
+.claude/
