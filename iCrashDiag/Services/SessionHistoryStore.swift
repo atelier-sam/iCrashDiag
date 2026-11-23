@@ -26,48 +26,56 @@ final class SessionHistoryStore: Sendable {
 
     /// Newest first, one entry per source folder.
     func load() -> [AnalysisSession] {
+        Self.newestPerSource(loadRaw())
+    }
+
+    /// The index as written, duplicates included. WHY every change starts from it, not from
+    /// `load()`: a history written before the dedup holds several entries per folder; writing back
+    /// the deduplicated list dropped the hidden ones from the index while their copies stayed on
+    /// disk for good (Codex review, 2026-11-23).
+    private func loadRaw() -> [AnalysisSession] {
         guard let data = try? Data(contentsOf: fileURL),
               let sessions = try? JSONDecoder().decode([AnalysisSession].self, from: data)
         else { return [] }
-        return Self.newestPerSource(sessions)
+        return sessions
     }
 
     /// Adds `session` on top. An older analysis of the same folder is replaced, its copied files
     /// deleted — WHY: re-opening a folder three times listed it three times (sidebar, 2026-11-23).
     func save(_ session: AnalysisSession) {
-        let previous = load()
-        var all = [session] + previous.filter { !Self.sameSource($0, session) }
-        for replaced in previous where Self.sameSource(replaced, session) {
-            removeStoredFiles(of: replaced)
-        }
+        let raw = loadRaw()
+        var all = Self.newestPerSource([session] + raw)        // `session` first: it wins its folder
+        var dropped = raw.filter { entry in !all.contains { $0.id == entry.id } }
         if all.count > maxSessions {
-            all[maxSessions...].forEach(removeStoredFiles)
+            dropped += all[maxSessions...]
             all = Array(all.prefix(maxSessions))
         }
-        write(all)
+        commit(all, removing: dropped)
     }
 
+    /// Removes the line, and with it every older entry of the same source folder: left in the
+    /// index they would reappear as soon as the visible one is gone.
     func delete(id: UUID) {
-        var all = load()
-        if let session = all.first(where: { $0.id == id }) { removeStoredFiles(of: session) }
-        all.removeAll { $0.id == id }
-        write(all)
+        let raw = loadRaw()
+        guard let target = raw.first(where: { $0.id == id }) else { return }
+        let dropped = raw.filter { $0.id == id || Self.sameSource($0, target) }
+        commit(raw.filter { entry in !dropped.contains { $0.id == entry.id } }, removing: dropped)
     }
 
     /// Update the storedFolderPath of an existing session (used after a cache is written for an old session)
     func updateStoredPath(id: UUID, path: String) {
-        var all = load()
+        var all = loadRaw()
         guard let idx = all.firstIndex(where: { $0.id == id }) else { return }
         all[idx].storedFolderPath = path
-        write(all)
+        commit(all, removing: [])
     }
 
     /// Update the sourceFolderPath of an existing session (e.g. after user locates a missing folder)
     func updateSourcePath(id: UUID, path: String) {
-        var all = load()
+        var all = loadRaw()
         guard let idx = all.firstIndex(where: { $0.id == id }) else { return }
         all[idx].sourceFolderPath = path
-        write(all)
+        commit(all, removing: [])
     }
 
     /// Returns the App Support directory for session file storage
@@ -79,9 +87,27 @@ final class SessionHistoryStore: Sendable {
 
     // MARK: - Private
 
-    private func write(_ sessions: [AnalysisSession]) {
-        if let data = try? JSONEncoder().encode(sessions) {
-            try? data.write(to: fileURL, options: .atomic)
+    /// Persists the index, THEN deletes the copies of `dropped`. WHY this order: with the
+    /// deletion first, a failed write (disk full) left a line in the index whose logs were gone,
+    /// on a volume that may be unplugged — the history entry could never be opened again. Written
+    /// first, the worst case is an orphan copy. A copy another kept session still points to
+    /// (same id re-saved) is never deleted.
+    private func commit(_ sessions: [AnalysisSession], removing dropped: [AnalysisSession]) {
+        guard write(sessions) else { return }
+        let stillUsed = Set(sessions.compactMap(\.storedFolderPath))
+        for session in dropped where !(session.storedFolderPath.map(stillUsed.contains) ?? false) {
+            removeStoredFiles(of: session)
+        }
+    }
+
+    @discardableResult
+    private func write(_ sessions: [AnalysisSession]) -> Bool {
+        guard let data = try? JSONEncoder().encode(sessions) else { return false }
+        do {
+            try data.write(to: fileURL, options: .atomic)
+            return true
+        } catch {
+            return false
         }
     }
 

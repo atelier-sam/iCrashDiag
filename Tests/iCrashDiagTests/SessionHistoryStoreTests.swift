@@ -68,6 +68,66 @@ struct SessionHistoryStoreTests {
         #expect(FileManager.default.fileExists(atPath: box.source.path))
     }
 
+    @Test("an index that cannot be written keeps the copy: the line is never left without its logs")
+    func failedWriteKeepsTheCopy() throws {
+        let box = try Sandbox()
+        let storeDirectory = box.root.appendingPathComponent("AppSupport/iCrashDiag")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: storeDirectory.path)
+            try? FileManager.default.removeItem(at: box.root)
+        }
+        let session = box.session(of: box.source, storedCopy: true)
+        box.store.save(session)
+        let copy = try #require(session.storedFolderPath)
+
+        // sessions.json stays readable, but no temporary file can be created next to it: the
+        // atomic write fails like a full disk would. The copy lives under sessions/, still writable,
+        // so a deletion done BEFORE the write would succeed — that is what this must not do.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: storeDirectory.path)
+        box.store.delete(id: session.id)
+        #expect(box.store.load().map(\.id) == [session.id])
+        #expect(FileManager.default.fileExists(atPath: copy))
+
+        // Positive control: once the index can be written, the same call removes line and copy.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: storeDirectory.path)
+        box.store.delete(id: session.id)
+        #expect(box.store.load().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: copy))
+    }
+
+    @Test("deleting a line also cleans the hidden older copies of the same folder")
+    func deleteCleansHiddenDuplicates() throws {
+        let box = try Sandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        // A history written by 1.3.1: three entries for one folder, each with its own copy.
+        let newest = box.session(of: box.source, storedCopy: true)
+        let older = box.session(of: box.source, storedCopy: true)
+        let oldest = box.session(of: box.source, storedCopy: true)
+        let other = box.session(of: box.root.appendingPathComponent("Desktop/Autre"), storedCopy: true)
+        let index = box.root.appendingPathComponent("AppSupport/iCrashDiag/sessions.json")
+        try JSONEncoder().encode([newest, other, older, oldest]).write(to: index)
+
+        #expect(box.store.load().map(\.id) == [newest.id, other.id])      // what the sidebar shows
+        box.store.delete(id: newest.id)
+
+        #expect(box.store.load().map(\.id) == [other.id])
+        for gone in [newest, older, oldest] {
+            #expect(!FileManager.default.fileExists(atPath: try #require(gone.storedFolderPath)))
+        }
+        #expect(FileManager.default.fileExists(atPath: try #require(other.storedFolderPath)))
+    }
+
+    @Test("saving the same session again never deletes the copy it still points to")
+    func resavingKeepsItsCopy() throws {
+        let box = try Sandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        let session = box.session(of: box.source, storedCopy: true)
+        box.store.save(session)
+        box.store.save(session)
+        #expect(box.store.load().map(\.id) == [session.id])
+        #expect(FileManager.default.fileExists(atPath: try #require(session.storedFolderPath)))
+    }
+
     @Test("histories written before the dedup show each folder once, newest first")
     func oldDuplicatesCollapse() {
         let a1 = AnalysisSession(sourceLabel: "A", crashes: [], sourceFolderPath: "/x/A")
