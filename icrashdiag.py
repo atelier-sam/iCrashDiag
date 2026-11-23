@@ -565,8 +565,10 @@ class App(ctk.CTk):
                 tmp_dir = os.path.expanduser("~/Desktop/iCrashDiag-Export")
                 os.makedirs(tmp_dir, exist_ok=True)
 
+                # -k: COPY the logs, never move them. Without it idevicecrashreport deletes each
+                # report from the customer's iPhone once copied (same fix as the Swift app).
                 pull_result = subprocess.run(
-                    ["idevicecrashreport", "-e", tmp_dir],
+                    ["idevicecrashreport", "-k", "-e", tmp_dir],
                     capture_output=True, text=True, timeout=120
                 )
 
