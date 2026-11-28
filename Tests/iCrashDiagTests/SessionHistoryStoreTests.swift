@@ -178,4 +178,39 @@ struct SessionHistoryStoreTests {
         let a2 = AnalysisSession(sourceLabel: "A", crashes: [], sourceFolderPath: "/x/A/")
         #expect(SessionHistoryStore.newestPerSource([a1, b, a2]).map(\.id) == [a1.id, b.id])
     }
+
+    // MARK: - Copy of the logs (task #15: Sam's iPhone 16, 81 panics in Retired/)
+
+    @Test("the copy takes the logs of every subfolder, at their relative path, and marks itself complete")
+    func copyTakesSubfolders() throws {
+        let box = try Sandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        // An extraction's layout: iOS moves the logs it has shown into Retired/; a name can repeat.
+        let retired = box.source.appendingPathComponent("Retired", isDirectory: true)
+        try FileManager.default.createDirectory(at: retired, withIntermediateDirectories: true)
+        try Data("{\"smc\":1}".utf8).write(to: retired.appendingPathComponent("panic-full-2026-11-19.ips"))
+        try Data("{\"retired\":1}".utf8).write(to: retired.appendingPathComponent("panic-full.ips"))
+        try Data("pas un journal".utf8).write(to: retired.appendingPathComponent("notes.txt"))
+        let storage = box.store.sessionStorageURL(for: UUID())
+
+        let copied = SessionHistoryStore.copyLogs(from: box.source, into: storage)
+
+        #expect(copied == 3)
+        #expect(FileManager.default.fileExists(atPath: storage.appendingPathComponent("Retired/panic-full-2026-11-19.ips").path))
+        // Same name at two depths: both kept, each with its own content.
+        #expect(try Data(contentsOf: storage.appendingPathComponent("panic-full.ips")) == Data("{}".utf8))
+        #expect(try Data(contentsOf: storage.appendingPathComponent("Retired/panic-full.ips")) == Data("{\"retired\":1}".utf8))
+        #expect(!FileManager.default.fileExists(atPath: storage.appendingPathComponent("Retired/notes.txt").path))
+        #expect(SessionHistoryStore.isCompleteCopy(storage))
+    }
+
+    @Test("a copy made before 1.4.0 (top of the folder only, no marker) is not taken for a complete one")
+    func oldCopyIsNotComplete() throws {
+        let box = try Sandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        let storage = box.store.sessionStorageURL(for: UUID())
+        try FileManager.default.copyItem(at: box.source.appendingPathComponent("panic-full.ips"),
+                                         to: storage.appendingPathComponent("panic-full.ips"))
+        #expect(!SessionHistoryStore.isCompleteCopy(storage))
+    }
 }

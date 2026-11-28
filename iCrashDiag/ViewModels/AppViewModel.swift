@@ -462,15 +462,9 @@ final class AppViewModel {
             let sessionId = UUID()
             let storageURL = historyStore.sessionStorageURL(for: sessionId)
 
-            // Copy source .ips files into App Support session folder
-            if let files = try? FileManager.default.contentsOfDirectory(
-                at: url, includingPropertiesForKeys: nil
-            ) {
-                for file in files where file.pathExtension == "ips" || file.pathExtension == "log" {
-                    let dest = storageURL.appendingPathComponent(file.lastPathComponent)
-                    try? FileManager.default.copyItem(at: file, to: dest)
-                }
-            }
+            // Every log the parser read, subfolders included (`Retired/` holds most panics of an
+            // extraction): the copy is what a later re-analysis reads.
+            SessionHistoryStore.copyLogs(from: url, into: storageURL)
 
             // Cache parsed results so restore skips re-parsing
             writeCache(to: storageURL)
@@ -500,6 +494,18 @@ final class AppViewModel {
         // Verify the folder actually exists before touching it (avoids macOS privacy prompt crash)
         guard FileManager.default.fileExists(atPath: folderURL.path) else {
             errorMessage = "Folder \"\(folderURL.lastPathComponent)\" is no longer available. Use \"Locate folder…\" to find it."
+            return
+        }
+
+        // A copy made before 1.4.0 holds only the top of the analysed folder, and its cache was
+        // computed from it: neither is the whole iPhone. While the original folder is still
+        // there, analyse IT again and store a complete copy (task #15, 2026-11-28).
+        if let stored = session.storedFolderPath,
+           folderURL.standardizedFileURL.path == URL(fileURLWithPath: stored).standardizedFileURL.path,
+           !SessionHistoryStore.isCompleteCopy(folderURL),
+           let sourcePath = session.sourceFolderPath,
+           FileManager.default.fileExists(atPath: sourcePath) {
+            await reanalyse(session, from: URL(fileURLWithPath: sourcePath), isOriginal: true)
             return
         }
 
@@ -561,12 +567,28 @@ final class AppViewModel {
             return
         }
 
-        // Fallback: re-parse (old sessions without cache, or corrupted cache). Overtaken, the
-        // window holds another analysis: writing its logs into this session's cache would lie.
-        guard await importFolder(url: folderURL, sourceLabel: session.sourceLabel, saveToHistory: false) else { return }
+        // Fallback: re-parse (old sessions without cache, or corrupted cache). `folderURL` is the
+        // original folder only when the copy is gone (`restorableURL`).
+        let isOriginal = session.storedFolderPath.map {
+            folderURL.standardizedFileURL.path != URL(fileURLWithPath: $0).standardizedFileURL.path
+        } ?? true
+        await reanalyse(session, from: folderURL, isOriginal: isOriginal)
+    }
 
-        // After re-parse, write cache so next open is instant
+    /// Re-parses `source` for `session`, then stores the cache — and, when `source` is the
+    /// technician's ORIGINAL folder, a complete copy of its logs — under the session's id.
+    /// WHY the copy: this path used to write the cache alone, so a session rebuilt here had no
+    /// logs of its own left to re-read at the next schema or KB change. WHY never from a copy:
+    /// re-copying an old, top-only copy would mark it complete.
+    private func reanalyse(_ session: AnalysisSession, from source: URL, isOriginal: Bool) async {
+        // Overtaken, the window holds another analysis: writing its logs into this session's
+        // cache would lie.
+        guard await importFolder(url: source, sourceLabel: session.sourceLabel, saveToHistory: false) else { return }
+
         let storageURL = historyStore.sessionStorageURL(for: session.id)
+        if isOriginal, storageURL.standardizedFileURL.path != source.standardizedFileURL.path {
+            SessionHistoryStore.copyLogs(from: source, into: storageURL)
+        }
         writeCache(to: storageURL)
         historyStore.updateStoredPath(id: session.id, path: storageURL.path)
         sessionHistory = historyStore.load()
@@ -592,13 +614,8 @@ final class AppViewModel {
         sessionHistory = historyStore.load()
         // Overtaken, the window holds another analysis: its logs must not be written into the
         // cache of the session being re-linked (Codex re-review, 2026-11-24).
-        guard await importFolder(url: url, sourceLabel: session.sourceLabel, saveToHistory: false) else { return }
-
-        // Cache results so next open is instant
-        let storageURL = historyStore.sessionStorageURL(for: session.id)
-        writeCache(to: storageURL)
-        historyStore.updateStoredPath(id: session.id, path: storageURL.path)
-        sessionHistory = historyStore.load()
+        // Cache results and a complete copy, so next open is instant and re-readable.
+        await reanalyse(session, from: url, isOriginal: true)
     }
 
     func dismissLicenseGate() {

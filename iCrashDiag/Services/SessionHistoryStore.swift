@@ -85,6 +85,58 @@ final class SessionHistoryStore: Sendable {
         return dir
     }
 
+    // MARK: - Copy of a session's logs
+
+    /// Written in a session's copy once EVERY log of its folder is in it, subfolders included.
+    ///
+    /// WHY (Sam, 2026-11-24, « les résultats ne semblent pas du tout cohérents ») : copies made up
+    /// to 1.4.0 held only the files at the TOP of the analysed folder. iOS moves the logs it has
+    /// already shown into `Retired/`, and an extraction keeps that layout: on Sam's iPhone 16 the
+    /// 81 SMC panics were all in `Retired/`, the copy held the 52 others. The day the cache had to
+    /// be rebuilt (schema v4) the app re-read that copy and said « software, memory pressure ».
+    /// A copy without this marker is not trusted as the whole folder.
+    static let completeCopyMarker = "copie-complete.v1"
+
+    /// True when `folder` is a copy made with every log of its source (`copyLogs`).
+    static func isCompleteCopy(_ folder: URL) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent(completeCopyMarker).path)
+    }
+
+    /// Copies every `.ips` and `.log` found under `source`, at any depth, into `storage` at the
+    /// same relative path (two logs of the same name in `./` and `Retired/` both survive), then
+    /// writes the marker — only if every file made it, so a half copy (disk full) is never taken
+    /// for a whole one. A file already in place is kept. Returns the number of logs in the copy.
+    @discardableResult
+    static func copyLogs(from source: URL, into storage: URL) -> Int {
+        let fm = FileManager.default
+        let root = source.standardizedFileURL.resolvingSymlinksInPath().path
+        guard let files = fm.enumerator(at: source, includingPropertiesForKeys: [.isRegularFileKey]) else { return 0 }
+        var copied = 0
+        var failed = false
+        while let file = files.nextObject() as? URL {
+            let ext = file.pathExtension.lowercased()
+            guard ext == "ips" || ext == "log",
+                  (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            let path = file.standardizedFileURL.resolvingSymlinksInPath().path
+            guard path.hasPrefix(root + "/") else { failed = true; continue }
+            let relative = String(path.dropFirst(root.count + 1))
+            let dest = storage.appendingPathComponent(relative)
+            do {
+                if !fm.fileExists(atPath: dest.path) {
+                    try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try fm.copyItem(at: file, to: dest)
+                }
+                copied += 1
+            } catch {
+                failed = true
+            }
+        }
+        if !failed {
+            try? Data().write(to: storage.appendingPathComponent(completeCopyMarker), options: .atomic)
+        }
+        return copied
+    }
+
     // MARK: - Private
 
     /// Persists the index, THEN deletes the copies of `dropped`. WHY this order: with the
