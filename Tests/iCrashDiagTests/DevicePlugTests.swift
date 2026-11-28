@@ -41,13 +41,23 @@ struct DevicePlugTests {
     /// `autoRead` off by default: the roster tests below are about the probe, not the logs.
     /// The extractor copies the bundled samples; the history is a throwaway folder.
     private func makeViewModel(_ reader: ManualReader, autoRead: Bool = false,
-                               extractor: SampleExtractor? = nil) -> AppViewModel {
+                               extractor: SampleExtractor? = nil,
+                               historyStore: SessionHistoryStore = .throwaway()) -> AppViewModel {
         let extractor = extractor ?? SampleExtractor(samples: AppViewModel.bundledSamplesURL)
         let vm = AppViewModel(readDevice: reader.reader, captureBackend: FakeCaptureBackend(),
                               extractLogs: extractor.extractor, autoCapture: { autoRead },
-                              historyStore: .throwaway())
+                              historyStore: historyStore)
         vm.sessionHistory = []
         return vm
+    }
+
+    /// A customer's folder: a copy of the bundled samples in a throwaway place.
+    private func sampleCopy(named name: String) throws -> URL {
+        let samples = try #require(AppViewModel.bundledSamplesURL)
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("icd-\(name)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.copyItem(at: samples, to: folder)
+        return folder
     }
 
     /// Lets the view model's tasks run; true once `condition` holds (`seconds` at most).
@@ -275,6 +285,109 @@ struct DevicePlugTests {
         #expect(!vm.analysisIsOfPluggedDevice)
         #expect(vm.crashLogs.map(\.id) == folderLogs)
         #expect(!vm.isLoading && vm.readingUDID == nil)
+        // The overtaken copy is dropped, not left in the temporary folder.
+        let copy = try #require(extractor.directories.first)
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    @Test("a read that fails halfway leaves no half copy behind, and says so")
+    func failedReadRemovesItsCopy() async throws {
+        let extractor = SampleExtractor(samples: AppViewModel.bundledSamplesURL, failsHalfway: true)
+        let vm = makeViewModel(ManualReader(), extractor: extractor)
+        await vm.pullFromUSB(udid: udid)
+
+        let copy = try #require(extractor.directories.first)
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+        #expect(vm.errorMessage?.contains("device disconnected") == true)
+        #expect(!vm.isLoading && vm.readingUDID == nil)
+        #expect(vm.crashLogs.isEmpty)                             // the half copy was never analysed
+    }
+
+    @Test("re-linking a session that another analysis overtook writes nothing into that session")
+    func locateOvertakenWritesNothing() async throws {
+        let store = SessionHistoryStore.throwaway()
+        let vm = makeViewModel(ManualReader(), historyStore: store)
+        let located = try sampleCopy(named: "relie")
+        let other = try sampleCopy(named: "autre")
+        defer {
+            try? FileManager.default.removeItem(at: located)
+            try? FileManager.default.removeItem(at: other)
+        }
+        let session = AnalysisSession(sourceLabel: "Client", crashes: [], sourceFolderPath: "/introuvable")
+        store.save(session)
+        let cache = store.sessionStorageURL(for: session.id).appendingPathComponent(AppViewModel.crashCacheName)
+
+        let locating = Task { await vm.locateSession(session, at: located) }
+        await Task.yield()                                        // its import has begun: it waits for the parser
+        #expect(await vm.importFolder(url: other, sourceLabel: "Autre", saveToHistory: false))
+        await locating.value
+
+        #expect(vm.sourceLabel == "Autre")                        // the window is the other folder's
+        #expect(!FileManager.default.fileExists(atPath: cache.path))
+        #expect(store.load().first?.storedFolderPath == nil)
+
+        // Control: nothing overtakes this time, the same call writes the cache and records its path.
+        await vm.locateSession(session, at: located)
+        #expect(FileManager.default.fileExists(atPath: cache.path))
+        #expect(store.load().first?.storedFolderPath == store.sessionStorageURL(for: session.id).path)
+    }
+
+    @Test("a single log's verdict never lands over the analysis of a folder opened meanwhile")
+    func singleLogOvertakenKeepsItsVerdictOff() async throws {
+        let vm = makeViewModel(ManualReader())
+        let samples = try #require(AppViewModel.bundledSamplesURL)
+        let log = try #require(try FileManager.default.contentsOfDirectory(at: samples, includingPropertiesForKeys: nil)
+            .first { $0.pathExtension == "ips" })
+
+        // Created in this order, both run on the main actor in this order: the log is parsed and
+        // waits for its verdict, then the folder takes the window.
+        let single = Task { await vm.open(log) }
+        let folder = Task { await vm.importFolder(url: samples, sourceLabel: "Dossier", saveToHistory: false) }
+        await Task.yield()
+        #expect(vm.isLoading)                                     // the folder is loading
+
+        // A verdict while the folder loads can only be the single log's: the folder's own comes
+        // with the end of its loading.
+        var verdictWhileLoading = false
+        while vm.isLoading {
+            if vm.analysisReport != nil { verdictWhileLoading = true }
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        await single.value
+        _ = await folder.value
+        #expect(!verdictWhileLoading)
+        #expect(vm.sourceLabel == "Dossier")
+        #expect(vm.analysisReport != nil)
+    }
+
+    @Test("restoring a session after a KB update shows its label, logs and verdict together, never half")
+    func restoreSessionPublishesTogether() async throws {
+        let store = SessionHistoryStore.throwaway()
+        let vm = makeViewModel(ManualReader(), historyStore: store)
+        let first = try sampleCopy(named: "client-a")
+        let second = try sampleCopy(named: "client-b")
+        defer {
+            try? FileManager.default.removeItem(at: first)
+            try? FileManager.default.removeItem(at: second)
+        }
+        await vm.importFolder(url: first, sourceLabel: "Client A")
+        await vm.importFolder(url: second, sourceLabel: "Client B")
+        let restored = try #require(vm.sessionHistory.first { $0.sourceLabel == "Client A" })
+        // The knowledge base moved since A's cache was written: its logs are diagnosed again.
+        let kbFile = try #require(restored.storedFolderURL).appendingPathComponent(AppViewModel.kbCacheName)
+        try Data("ancienne".utf8).write(to: kbFile)
+
+        let restoring = Task { await vm.loadSession(restored) }
+        await Task.yield()
+        // Recomputing: the window is still B's, whole, and busy — never A's name over B's logs.
+        #expect(vm.isLoading)
+        #expect(vm.sourceLabel == "Client B")
+
+        await restoring.value
+        #expect(vm.sourceLabel == "Client A")
+        #expect(!vm.isLoading)
+        #expect(vm.analysisReport != nil)
+        #expect(!vm.crashLogs.isEmpty)
     }
 
     @Test("another source stops the folder watcher: new files of the first folder never reach it")

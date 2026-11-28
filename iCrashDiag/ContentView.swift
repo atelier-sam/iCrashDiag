@@ -71,11 +71,10 @@ struct ContentView: View {
         // The one folder picker of the window: the rail's "+", the welcome page and ⌘O raise
         // `showsFolderPicker` (there were three pickers, and ⌘O only worked on the welcome page).
         .fileImporter(isPresented: $bindable.showsFolderPicker, allowedContentTypes: [.folder]) { result in
+            // `open` watches the folder only if its analysis was not overtaken (it used to watch
+            // a folder whose import a newer one had cancelled).
             if case .success(let url) = result {
-                Task {
-                    await viewModel.importFolder(url: url)
-                    viewModel.startWatching(folder: url)
-                }
+                Task { await viewModel.open(url) }
             }
         }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in

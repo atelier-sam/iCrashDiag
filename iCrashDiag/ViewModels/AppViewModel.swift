@@ -95,6 +95,8 @@ final class AppViewModel {
     /// from iPhone", or a folder opened from the Finder during a read): logs of two sources in one
     /// verdict, saved under the wrong name, and the first to finish cleared the loading state.
     private var analysisGeneration = 0
+    /// Counts the batches of new files the watcher handed over (`importNewFiles`).
+    private var newFilesBatch = 0
     var errorMessage: String?
     var sessionHistory: [AnalysisSession] = []
     var watchedFolderURL: URL?
@@ -514,11 +516,10 @@ final class AppViewModel {
             let generation = beginAnalysis()
             stopWatching()
             endReading()
-            isLoading = false
-            loadingStage = .idle
-            resetScope()
-            sourceLabel = session.sourceLabel
-            sourceFolderURL = folderURL
+            // Held until this session is on screen: the rail's buttons that read or open
+            // something stay disabled meanwhile (they were free during the recomputing below).
+            isLoading = true
+            loadingStage = .analyzing(done: 0, total: cachedLogs.count)
             let cachedKB = (try? String(contentsOf: kbCache, encoding: .utf8))?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let kbChanged = cachedKB != knowledgeBase.version
@@ -529,22 +530,31 @@ final class AppViewModel {
                 ? await Task.detached(priority: .userInitiated) { engine.rediagnosed(cachedLogs) }.value
                 : cachedLogs
             guard generation == analysisGeneration else { return }
-            // Instant restore — apply freemium cap before surfacing anything
-            crashLogs = logs
-            relockCrashes()
 
             // Report always covers ALL logs — shows the true verdict.
             // Pro with an up-to-date cache: cached report (fast path). Otherwise recomputed from
             // all logs, so a stale cache (old KB, or one computed from the first 10 files) never shows.
+            var report: AnalysisReport?
             if licenseService.isPro, !kbChanged,
-               let rd = try? Data(contentsOf: reportCache),
-               let cachedReport = try? decoder.decode(AnalysisReport.self, from: rd) {
-                analysisReport = cachedReport
-            } else {
-                let report = await Task.detached(priority: .userInitiated) { engine.analyzeAll(crashes: logs) }.value
-                guard generation == analysisGeneration else { return }
-                analysisReport = report
+               let rd = try? Data(contentsOf: reportCache) {
+                report = try? decoder.decode(AnalysisReport.self, from: rd)
             }
+            if report == nil {
+                report = await Task.detached(priority: .userInitiated) { engine.analyzeAll(crashes: logs) }.value
+                guard generation == analysisGeneration else { return }
+            }
+
+            // Label, folder, logs and verdict arrive TOGETHER, once nothing can overtake them:
+            // the label used to change before the logs, so for the length of the recomputing the
+            // window showed the previous iPhone's analysis under this session's name.
+            resetScope()
+            sourceLabel = session.sourceLabel
+            sourceFolderURL = folderURL
+            crashLogs = logs
+            relockCrashes()               // freemium cap, before anything is surfaced
+            analysisReport = report
+            loadingStage = .idle
+            isLoading = false
             if kbChanged { writeCache(to: folderURL) }
 
             sessionHistory = historyStore.load()
@@ -580,7 +590,9 @@ final class AppViewModel {
     func locateSession(_ session: AnalysisSession, at url: URL) async {
         historyStore.updateSourcePath(id: session.id, path: url.path)
         sessionHistory = historyStore.load()
-        await importFolder(url: url, sourceLabel: session.sourceLabel, saveToHistory: false)
+        // Overtaken, the window holds another analysis: its logs must not be written into the
+        // cache of the session being re-linked (Codex re-review, 2026-11-24).
+        guard await importFolder(url: url, sourceLabel: session.sourceLabel, saveToHistory: false) else { return }
 
         // Cache results so next open is instant
         let storageURL = historyStore.sessionStorageURL(for: session.id)
@@ -637,6 +649,10 @@ final class AppViewModel {
         }
         guard isItsAnalysis() else { return }
         let generation = analysisGeneration
+        // Two batches of one folder share the generation: only the LAST one publishes its report,
+        // the earlier one (computed from fewer logs) finishing second would overwrite it.
+        newFilesBatch &+= 1
+        let batch = newFilesBatch
         newFilesDetectedCount += urls.count
         for url in urls {
             guard let crash = try? parserEngine.parseFile(url: url) else { continue }
@@ -652,7 +668,7 @@ final class AppViewModel {
             let report = await Task.detached(priority: .userInitiated) {
                 diag.analyzeAll(crashes: snap)
             }.value
-            guard generation == analysisGeneration, isItsAnalysis() else { return }
+            guard generation == analysisGeneration, batch == newFilesBatch, isItsAnalysis() else { return }
             withAnimation { analysisReport = report }
         }
     }
@@ -686,11 +702,15 @@ final class AppViewModel {
         relockCrashes()
         if !crashLogs.isEmpty {
             // Report always covers all logs — shows true verdict to motivate upgrade
+            let generation = analysisGeneration
             let snap = crashLogs
             let diag = diagnosisEngine
             let report = await Task.detached(priority: .userInitiated) {
                 diag.analyzeAll(crashes: snap)
             }.value
+            // A folder or session opened meanwhile owns the window: this verdict is of logs
+            // that are no longer on screen.
+            guard generation == analysisGeneration else { return }
             withAnimation { analysisReport = report }
         }
     }
@@ -748,8 +768,14 @@ final class AppViewModel {
         }
         if result.success {
             let label = device?.name ?? "iPhone (USB)"
-            await importFolder(url: tempDir, sourceLabel: label, device: device, deviceUDID: udid)
+            // Overtaken during the analysis, nothing kept a reference to this copy (the history is
+            // written only by an analysis that ends): it is dropped like the others.
+            if !(await importFolder(url: tempDir, sourceLabel: label, device: device, deviceUDID: udid)) {
+                try? FileManager.default.removeItem(at: tempDir)
+            }
         } else {
+            // A failed copy can leave half of the logs behind: they are never analysed.
+            try? FileManager.default.removeItem(at: tempDir)
             errorMessage = "USB extraction failed: \(result.output)"
             isLoading = false
             loadingStage = .idle

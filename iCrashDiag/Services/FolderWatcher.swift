@@ -2,72 +2,107 @@ import Foundation
 
 /// Watches a directory for new .ips files using GCD DispatchSource.
 /// Calls the callback on the main actor whenever new files are detected.
+///
+/// WHY a `Watch` per `start`: the watcher used to keep one set of fields (folder, callback,
+/// descriptor, known files) that `start`/`stop` replaced on the caller's thread while the event
+/// handler read them from a global queue, and its cancel handler closed `self.fileDescriptor`,
+/// i.e. the descriptor of the NEXT watch when a restart came before the old cancel ran. Each
+/// `Watch` owns its own descriptor, callback and serial queue and is never reused (Codex
+/// re-review, 2026-11-24).
 final class FolderWatcher: @unchecked Sendable {
 
-    private var source: DispatchSourceFileSystemObject?
-    private var fileDescriptor: Int32 = -1
-    private var knownFiles: Set<String> = []
-    private var onNewFiles: (@MainActor ([URL]) -> Void)?
-    private var watchedURL: URL?
+    private let lock = NSLock()
+    private var current: Watch?
 
     func start(watching folder: URL, onNewFiles: @escaping @MainActor ([URL]) -> Void) {
+        let watch = Watch(folder: folder, onNewFiles: onNewFiles)
+        let previous = lock.withLock { () -> Watch? in
+            let old = current
+            current = watch
+            return old
+        }
+        previous?.cancel()
+        watch.begin()
+    }
+
+    func stop() {
+        let previous = lock.withLock { () -> Watch? in
+            let old = current
+            current = nil
+            return old
+        }
+        previous?.cancel()
+    }
+
+    deinit {
         stop()
-        watchedURL = folder
+    }
+}
+
+/// One folder, one callback, one descriptor, from `begin()` to `cancel()`.
+private final class Watch: @unchecked Sendable {
+
+    private let folder: URL
+    private let onNewFiles: @MainActor ([URL]) -> Void
+    /// Serial and private: `knownFiles` is only touched here once the watch is running.
+    private let queue = DispatchQueue(label: "icrashdiag.folder-watch", qos: .utility)
+    private let lock = NSLock()
+    private var source: DispatchSourceFileSystemObject?     // under `lock`
+    private var cancelled = false                           // under `lock`
+    private var knownFiles: Set<String>
+
+    init(folder: URL, onNewFiles: @escaping @MainActor ([URL]) -> Void) {
+        self.folder = folder
         self.onNewFiles = onNewFiles
+        // Snapshot existing files so we only report truly new ones.
+        knownFiles = Self.ipsFiles(in: folder)
+    }
 
-        // Snapshot existing files so we only report truly new ones
-        knownFiles = currentIPSFiles(in: folder)
-
+    func begin() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !cancelled else { return }
         let fd = Darwin.open(folder.path, O_EVTONLY)
         guard fd >= 0 else { return }
-        fileDescriptor = fd
 
         let src = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: fd,
-            eventMask: .write,
-            queue: DispatchQueue.global(qos: .utility)
-        )
-
-        src.setEventHandler { [weak self] in
-            self?.checkForNewFiles()
-        }
-
-        src.setCancelHandler { [weak self] in
-            if let fd = self?.fileDescriptor, fd >= 0 {
-                Darwin.close(fd)
-                self?.fileDescriptor = -1
-            }
-        }
-
+            fileDescriptor: fd, eventMask: .write, queue: queue)
+        src.setEventHandler { [weak self] in self?.checkForNewFiles() }
+        // The descriptor of THIS source, captured by value: it closes nothing else.
+        src.setCancelHandler { Darwin.close(fd) }
         source = src
         src.resume()
     }
 
-    func stop() {
-        source?.cancel()
-        source = nil
-        knownFiles = []
-        watchedURL = nil
-        onNewFiles = nil
+    func cancel() {
+        let src = lock.withLock { () -> DispatchSourceFileSystemObject? in
+            cancelled = true
+            let src = source
+            source = nil
+            return src
+        }
+        src?.cancel()
     }
 
+    private var isCancelled: Bool { lock.withLock { cancelled } }
+
     private func checkForNewFiles() {
-        guard let folder = watchedURL else { return }
-        let current = currentIPSFiles(in: folder)
-        let newFileNames = current.subtracting(knownFiles)
+        guard !isCancelled else { return }
+        let current = Self.ipsFiles(in: folder)
+        let newNames = current.subtracting(knownFiles)
         knownFiles = current
+        guard !newNames.isEmpty else { return }
 
-        guard !newFileNames.isEmpty else { return }
-
-        let newURLs = newFileNames.map { folder.appendingPathComponent($0) }
+        let urls = newNames.sorted().map { folder.appendingPathComponent($0) }
         let callback = onNewFiles
-
-        Task { @MainActor in
-            callback?(newURLs)
+        Task { @MainActor [weak self] in
+            // A batch found just before `stop()` or a restart must not arrive after it.
+            guard let self, !self.isCancelled else { return }
+            callback(urls)
         }
     }
 
-    private func currentIPSFiles(in folder: URL) -> Set<String> {
+    private static func ipsFiles(in folder: URL) -> Set<String> {
         let contents = (try? FileManager.default.contentsOfDirectory(
             at: folder,
             includingPropertiesForKeys: nil,
@@ -77,9 +112,5 @@ final class FolderWatcher: @unchecked Sendable {
             .filter { $0.pathExtension.lowercased() == "ips" }
             .map { $0.lastPathComponent }
         )
-    }
-
-    deinit {
-        stop()
     }
 }
