@@ -81,24 +81,79 @@ wt=""
 # Défini AVANT l'étape 4 : le piège de sortie l'appelle dès qu'elle a posé ses références.
 # Revient sur l'empreinte d'AVANT, jamais sur origin/main (des commits locaux non publiés
 # sont permis et seraient effacés).
+# Ne défait QUE ce que cette livraison a posé : le tag seulement s'il désigne `$sha`, main
+# seulement si HEAD est `$sha`. WHY (re-revue Codex du 2026-11-24) : appelé par le piège de
+# sortie entre `avant=` et la pose du tag, l'ancien `defaire` supprimait un tag de même nom
+# qu'il n'avait pas posé, et reculait main même quand l'avance rapide n'avait pas eu lieu.
 defaire() {
   [ -n "$avant" ] || return 0
-  jaune "défait : tag $tag supprimé, main ramené sur $avant"
-  git tag -d "$tag" >/dev/null 2>&1 || true
-  git reset --quiet --keep "$avant" || true
+  if [ "$(git rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null)" = "$sha" ]; then
+    git tag -d "$tag" >/dev/null 2>&1 || true
+    jaune "défait : tag $tag supprimé"
+  elif git rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1; then
+    jaune "défait : tag $tag LAISSÉ (il ne désigne pas $sha, ce n'est pas le nôtre)"
+  fi
+  if [ "$(git rev-parse HEAD)" = "$sha" ]; then
+    git reset --quiet --keep "$avant" || jaune "main n'a pas pu revenir sur $avant : git reset --keep $avant"
+    jaune "défait : main ramené sur $avant"
+  fi
   avant=""                                         # idempotent : le piège de sortie repasse ici
+}
+
+# Un push en échec ne veut PAS dire « rien n'est publié » : la connexion peut tomber après que
+# le distant a accepté. Défaire alors effacerait en local un tag déjà public, et la relance
+# recalculerait une autre version. On LIT donc le distant avant de décider (re-revue Codex du
+# 2026-11-24) :
+#   - main = $sha ET tag = le nôtre  → publié : on continue (jaune) ;
+#   - ni l'un ni l'autre             → rien publié : on défait ;
+#   - distant illisible, ou partiel  → on ne défait RIEN et on imprime la reprise (--publier).
+pousser() {
+  etape "5. push atomique"
+  if ICD_LIVRAISON=1 git push --atomic origin "$sha:refs/heads/main" "refs/tags/$tag"; then
+    acquis=1
+    vert "origin : main et $tag publiés"
+    return 0
+  fi
+  local lu main_d tag_d tag_l
+  tag_l=$(git rev-parse "refs/tags/$tag")
+  if ! lu=$(git ls-remote origin refs/heads/main "refs/tags/$tag"); then
+    acquis=1                                       # indéterminé : surtout ne rien défaire
+    rouge "push en échec et origin illisible : main et $tag GARDÉS en local ($sha). Reprise, une fois origin joignable : bash scripts/livrer.sh --publier"
+  fi
+  main_d=$(awk '$2 == "refs/heads/main" {print $1}' <<<"$lu")
+  tag_d=$(awk -v r="refs/tags/$tag" '$2 == r {print $1}' <<<"$lu")
+  if [ "$main_d" = "$sha" ] && [ "$tag_d" = "$tag_l" ]; then
+    acquis=1
+    jaune "push signalé en échec, mais origin porte déjà main = $sha et $tag : publié"
+    return 0
+  fi
+  if [ -z "$tag_d" ] && [ "$main_d" != "$sha" ]; then
+    defaire
+    rouge "push refusé : rien n'est publié (origin relu : ni main = $sha, ni $tag)"
+  fi
+  acquis=1
+  rouge "push en échec, origin PARTIEL (main = ${main_d:-absent}, $tag = ${tag_d:-absent}) : rien défait ; à regarder, puis bash scripts/livrer.sh --publier"
 }
 
 # Ce qui prouve, à --publier, que les portes ont tourné sur le sha du tag : écrit par l'étape 4
 # APRÈS les portes, relu ici. Garde contre l'erreur (un tag posé à la main), pas contre un
 # faussaire : le fichier est local et lisible.
+# Format (une ligne) : `<sha> <tag> <archive> <sha256 de l'archive> <date>`. WHY de l'empreinte
+# DANS portes.ok (re-revue Codex du 2026-11-24) : le seul `.sha256` voisin se régénère d'un
+# geste, et une archive remplacée puis « re-hachée » passait ; l'empreinte écrite au moment
+# des portes lie l'archive au sha qui les a passées.
 preuve_des_portes() { # $1 = tag ; $2 = sha attendu
-  local s="$SORTIES/$1" lu
+  local s="$SORTIES/$1" l_sha="" l_tag="" l_zip="" l_emp="" reste="" emp
   [ -r "$s/portes.ok" ] || rouge "--publier : aucune preuve des portes pour $1 ($s/portes.ok) — livrer par --sans-publier d'abord"
-  lu=$(awk 'NR==1 {print $1}' "$s/portes.ok")
-  [ "$lu" = "$2" ] || rouge "--publier : les portes de $1 ont tourné sur « $lu », le tag désigne $2"
+  read -r l_sha l_tag l_zip l_emp reste < "$s/portes.ok" || true
+  [ "$l_sha" = "$2" ] || rouge "--publier : les portes de $1 ont tourné sur « $l_sha », le tag désigne $2"
+  [ "$l_tag" = "$1" ] || rouge "--publier : portes.ok est celui de « $l_tag », pas de $1"
+  [ "$l_zip" = "iCrashDiag-${1#v}.zip" ] || rouge "--publier : portes.ok nomme l'archive « $l_zip », attendu iCrashDiag-${1#v}.zip"
   [ -s "$s/notes.md" ] || rouge "--publier : notes absentes ou vides ($s/notes.md)"
-  ( cd "$s" && shasum -a 256 -c "iCrashDiag-${1#v}.zip.sha256" >/dev/null ) || rouge "--publier : l'archive de $1 ne correspond plus à son sha256"
+  [ -r "$s/$l_zip" ] || rouge "--publier : archive absente ($s/$l_zip)"
+  emp=$(shasum -a 256 "$s/$l_zip" | awk '{print $1}')
+  [ "$emp" = "$l_emp" ] || rouge "--publier : l'archive de $1 n'est plus celle des portes (empreinte $emp, portes.ok dit « $l_emp »)"
+  ( cd "$s" && shasum -a 256 -c "$l_zip.sha256" >/dev/null ) || rouge "--publier : l'archive de $1 ne correspond plus à son sha256"
 }
 
 # ── 8. LA PREUVE (aussi seule, par --verifier) ───────────────────────────────────────
@@ -169,12 +224,15 @@ else
   }
   trap a_la_sortie EXIT
   git worktree add --quiet --detach "$wt" HEAD
+  # Chaîné par `&&` : sous `|| rouge`, bash DÉSACTIVE errexit dans le sous-shell, et un
+  # générateur en échec laissait commiter une livraison sans ses notes (re-revue Codex du
+  # 2026-11-24 ; banc : générateur qui écrit puis sort en 1).
   (
-    cd "$wt"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $build" iCrashDiag/Resources/Info.plist
-    bash scripts/generer-changelog.sh "$tag"
-    git add iCrashDiag/Resources/Info.plist iCrashDiag/Models/ChangelogGenere.swift CHANGELOG.md
-    git commit --quiet -F - <<EOF
+    cd "$wt" \
+      && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $build" iCrashDiag/Resources/Info.plist \
+      && bash scripts/generer-changelog.sh "$tag" \
+      && git add iCrashDiag/Resources/Info.plist iCrashDiag/Models/ChangelogGenere.swift CHANGELOG.md \
+      && git commit --quiet -F - <<EOF
 chore(release): $tag
 
 Changelog-FR: aucune — livraison.
@@ -221,7 +279,8 @@ EOF
       && shasum -a 256 -c "iCrashDiag-$version.zip.sha256" >/dev/null ) || rouge "sha256 de l'archive impossible ou faux"
   ( cd "$wt" && bash scripts/generer-changelog.sh "$tag" --notes ) > "$sortie/notes.md" || rouge "notes impossibles"
   [ -s "$sortie/notes.md" ] || rouge "notes vides"
-  printf '%s %s %s\n' "$sha" "$tag" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$sortie/portes.ok"
+  printf '%s %s %s %s %s\n' "$sha" "$tag" "iCrashDiag-$version.zip" \
+    "$(awk '{print $1}' "$sortie/iCrashDiag-$version.zip.sha256")" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$sortie/portes.ok"
   avant=$(git rev-parse HEAD)
   git merge --quiet --ff-only "$sha" || rouge "avance rapide de main impossible"
   git tag -a "$tag" "$sha" -m "$tag" || rouge "tag $tag impossible"
@@ -230,13 +289,7 @@ fi
 
 # ── 5-6. PUBLICATION ──────────────────────────────────────────────────────────────────
 if [ "$mode" = complet ] || [ "$mode" = "--publier" ]; then
-  etape "5. push atomique"
-  if ! ICD_LIVRAISON=1 git push --atomic origin "$sha:refs/heads/main" "refs/tags/$tag"; then
-    defaire
-    rouge "push refusé : rien n'est publié"
-  fi
-  acquis=1                                         # publié : plus rien ne se défait
-  vert "origin : main et $tag publiés"
+  pousser                                          # pose acquis=1 dès que c'est publié
 
   etape "6. Release"
   sortie="$SORTIES/$tag"
@@ -253,7 +306,11 @@ fi
 # ── 7-8. INSTALLATION ET PREUVE ───────────────────────────────────────────────────────
 if [ "$mode" != "--publier" ]; then
   etape "7. installation dans $APP_INSTALLEE"
-  osascript -e "tell application id \"$(plist iCrashDiag/Resources/Info.plist CFBundleIdentifier)\" to quit" >/dev/null 2>&1 || true
+  # Quitter SEULEMENT si l'app installée tourne : un `tell application id` vers une app que
+  # Launch Services ne connaît pas peut ouvrir « Où se trouve… ? » et bloquer le script.
+  if pgrep -f "$APP_INSTALLEE/Contents/MacOS/" >/dev/null 2>&1; then
+    osascript -e "tell application id \"$(plist iCrashDiag/Resources/Info.plist CFBundleIdentifier)\" to quit" >/dev/null 2>&1 || true
+  fi
   rm -rf "$APP_INSTALLEE"
   ditto "$wt/iCrashDiag.app" "$APP_INSTALLEE"
   vert "installée"
