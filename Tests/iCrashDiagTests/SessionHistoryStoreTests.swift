@@ -128,6 +128,49 @@ struct SessionHistoryStoreTests {
         #expect(FileManager.default.fileExists(atPath: try #require(session.storedFolderPath)))
     }
 
+    @Test("a link under sessions/ is removed as a link: the copy it points to survives")
+    func linkIsNeverFollowed() throws {
+        let box = try Sandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        let real = box.session(of: box.root.appendingPathComponent("Desktop/Reel"), storedCopy: true)
+        let linked = box.session(of: box.source, storedCopy: false)
+        box.store.save(real)
+        let realCopy = URL(fileURLWithPath: try #require(real.storedFolderPath))
+        try Data("{}".utf8).write(to: realCopy.appendingPathComponent("keep.ips"))
+
+        // sessions/<other id> -> sessions/<real id>: both are "directly under sessions/".
+        let linkURL = box.store.sessionStorageURL(for: linked.id)
+        try FileManager.default.removeItem(at: linkURL)
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: realCopy)
+        var withLink = linked
+        withLink.storedFolderPath = linkURL.path
+        box.store.save(withLink)
+
+        box.store.delete(id: withLink.id)
+        #expect(FileManager.default.fileExists(atPath: realCopy.appendingPathComponent("keep.ips").path))
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: linkURL.path)) == nil)   // the link itself is gone
+        #expect(box.store.load().map(\.id) == [real.id])
+    }
+
+    @Test("a copy another kept session names with another spelling of its path is never deleted")
+    func keptCopyIsComparedByWhatItNames() throws {
+        let box = try Sandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        let kept = box.session(of: box.source, storedCopy: true)
+        box.store.save(kept)
+        let copy = try #require(kept.storedFolderPath)
+
+        // Another entry, same folder on disk, written with a trailing slash and a `.` segment.
+        var dropped = box.session(of: box.root.appendingPathComponent("Desktop/Autre"), storedCopy: false)
+        dropped.storedFolderPath = (copy as NSString).deletingLastPathComponent + "/./" + (copy as NSString).lastPathComponent + "/"
+        let index = box.root.appendingPathComponent("AppSupport/iCrashDiag/sessions.json")
+        try JSONEncoder().encode([kept, dropped]).write(to: index)
+
+        box.store.delete(id: dropped.id)
+        #expect(FileManager.default.fileExists(atPath: copy))                       // `kept` still points to it
+        #expect(box.store.load().map(\.id) == [kept.id])
+    }
+
     @Test("histories written before the dedup show each folder once, newest first")
     func oldDuplicatesCollapse() {
         let a1 = AnalysisSession(sourceLabel: "A", crashes: [], sourceFolderPath: "/x/A")

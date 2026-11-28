@@ -94,9 +94,13 @@ final class SessionHistoryStore: Sendable {
     /// (same id re-saved) is never deleted.
     private func commit(_ sessions: [AnalysisSession], removing dropped: [AnalysisSession]) {
         guard write(sessions) else { return }
-        let stillUsed = Set(sessions.compactMap(\.storedFolderPath))
-        for session in dropped where !(session.storedFolderPath.map(stillUsed.contains) ?? false) {
-            removeStoredFiles(of: session)
+        // Compared by the folder each path really names, not by spelling (trailing slash,
+        // /var against /private/var).
+        let stillUsed = Set(sessions.compactMap { $0.storedFolderPath.flatMap(storedCopy(at:))?.path })
+        for session in dropped {
+            guard let copy = session.storedFolderPath.flatMap(storedCopy(at:)),
+                  !stillUsed.contains(copy.path) else { continue }
+            try? FileManager.default.removeItem(at: copy)
         }
     }
 
@@ -111,16 +115,21 @@ final class SessionHistoryStore: Sendable {
         }
     }
 
-    /// Deletes the session's COPY in App Support, never anything else.
+    /// The COPY a stored path names in App Support, or nil for anything else.
     ///
     /// WHY not `storedFolderURL`: that property falls back to the user's ORIGINAL folder when
     /// the copy is missing — deleting a history line used to delete the technician's own logs.
-    private func removeStoredFiles(of session: AnalysisSession) {
-        guard let path = session.storedFolderPath else { return }
-        let stored = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
+    ///
+    /// WHY only the PARENT is resolved: resolving the last component too followed a link
+    /// `sessions/A -> sessions/B`, which passed the "directly under sessions/" test and deleted
+    /// B, another session's real copy. The last component stays literal, so `removeItem` removes
+    /// a link as a link (Codex re-review, 2026-11-24).
+    private func storedCopy(at path: String) -> URL? {
+        let literal = URL(fileURLWithPath: path).standardizedFileURL
+        let parent = literal.deletingLastPathComponent().resolvingSymlinksInPath()
         let root = sessionsDirectory.standardizedFileURL.resolvingSymlinksInPath()
-        guard stored.deletingLastPathComponent().path == root.path else { return }
-        try? FileManager.default.removeItem(at: stored)
+        guard parent.path == root.path, !literal.lastPathComponent.isEmpty else { return nil }
+        return parent.appendingPathComponent(literal.lastPathComponent)
     }
 
     private static func sameSource(_ a: AnalysisSession, _ b: AnalysisSession) -> Bool {
