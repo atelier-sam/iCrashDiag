@@ -189,9 +189,18 @@ struct CrashLog: Identifiable, Codable, Hashable, Sendable {
         return (header["is_simulated"] as? NSNumber)?.boolValue ?? false
     }
 
-    /// Input of the verdict: a fault category that really happened.
+    /// Written by the Apple Watch paired with the iPhone: an extraction carries its logs under
+    /// `ProxiedDevice-<id>/`, headed "Watch OS …". Read from the stored header, so old caches
+    /// need no migration.
+    var isFromPairedWatch: Bool {
+        osVersion.range(of: "watch", options: .caseInsensitive) != nil
+    }
+
+    /// Input of the verdict: a fault category that really happened, on the iPhone itself.
     /// WHY simulated excluded: 2 simulated SpringBoard reports outranked 81 hardware panics.
-    var countsAsFault: Bool { category.countsInVerdict && !isSimulated }
+    /// WHY the watch excluded: its app crashes said nothing about the iPhone on the bench, yet
+    /// they counted in its verdict (task #9, Sam's iPhone 16: 6 WhatsAppWatchApp crashes).
+    var countsAsFault: Bool { category.countsInVerdict && !isSimulated && !isFromPairedWatch }
 
     static func == (lhs: CrashLog, rhs: CrashLog) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }

@@ -95,9 +95,11 @@ enum Fixtures {
     }
 
     /// An app crash report; `simulated` writes the `is_simulated` flag of ExcUserFault reports.
-    static func appCrash(process: String, simulated: Bool = false, date: String = "2026-11-20 00:00:15.00 +0100") -> String {
+    /// `os` is the header's `os_version`: "Watch OS …" is how the paired watch's logs read.
+    static func appCrash(process: String, simulated: Bool = false, date: String = "2026-11-20 00:00:15.00 +0100",
+                         os: String = "iPhone OS 27.0.1 (25A100)") -> String {
         let flag = simulated ? #""is_simulated":1,"# : ""
-        let meta = #"{\#(flag)"app_name":"\#(process)","timestamp":"\#(date)","bug_type":"308","os_version":"iPhone OS 27.0.1 (25A100)","incident_id":"00000000-0000-0000-0000-000000000000"}"#
+        let meta = #"{\#(flag)"app_name":"\#(process)","timestamp":"\#(date)","bug_type":"308","os_version":"\#(os)","incident_id":"00000000-0000-0000-0000-000000000000"}"#
         let body = #"{"procName":"\#(process)","exception":{"type":"EXC_GUARD"},"termination":{"namespace":"SPRINGBOARD","indicator":"user fault"}}"#
         return meta + "\n" + body
     }

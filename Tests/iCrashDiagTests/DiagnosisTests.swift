@@ -237,6 +237,18 @@ struct DiagnosisTests {
         #expect(report.otherLogsCount == 1)
     }
 
+    @Test("the paired watch's logs are listed but never judged as the iPhone's faults")
+    func pairedWatchLogsAreNotFaults() throws {
+        // Sam's iPhone 16 extraction (2026-11-23) carried 6 WhatsAppWatchApp crashes of his watch.
+        let logs = try Fixtures.parse([Fixtures.appCrash(process: "WhatsAppWatchApp", os: "Watch OS 26.6 (23U67)"),
+                                       Fixtures.appCrash(process: "WhatsAppWatchApp", os: "Watch OS 26.6 (23U67)"),
+                                       Fixtures.appCrash(process: "SpringBoard")])
+        #expect(logs.map(\.isFromPairedWatch) == [true, true, false])
+        let report = engine.analyzeAll(crashes: logs)
+        #expect(report.totalCrashes == 1)
+        #expect(report.otherLogsCount == 2)
+    }
+
     @Test("only analytics files → clear, never a hardware claim")
     func onlyTelemetryIsClear() throws {
         let report = engine.analyzeAll(crashes: try Fixtures.parse(Array(repeating: Fixtures.telemetry(bugType: 313), count: 20)))
