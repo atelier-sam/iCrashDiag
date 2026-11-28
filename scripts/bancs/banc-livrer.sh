@@ -297,4 +297,29 @@ else
   fi
 fi
 
+# ── H. Jumeau Gitea : reçoit main et le tag après l'origin ; son refus ne défait rien ───
+fabriquer H
+g="$(dirname "$r")/gitea.git"; git init -q --bare "$g"; git remote add gitea "$g"
+jumeau() { "$VRAI_GIT" ls-remote "$g" "$1" | awk '{print $1}'; }
+if ! livrer complet; then
+  ko "H jumeau : la livraison a rougi"; journal
+else
+  sha=$(local_tag v1.4.0)
+  if [ "$(jumeau refs/heads/main)" != "$sha" ] || [ -z "$(jumeau refs/tags/v1.4.0)" ]; then ko "H jumeau : gitea n'a pas main = $sha et v1.4.0"; journal 6
+  elif [ "$(distant refs/heads/main)" != "$sha" ]; then ko "H jumeau : l'origin n'est pas publiée"
+  else ok "H jumeau Gitea : main et v1.4.0 poussés après l'origin, même sha"; fi
+fi
+fabriquer H2
+g="$(dirname "$r")/gitea.git"; git init -q --bare "$g"; git remote add gitea "$g"
+printf '#!/bin/sh\necho "gitea refuse (banc)" >&2\nexit 1\n' > "$g/hooks/pre-receive"; chmod +x "$g/hooks/pre-receive"
+if ! livrer complet; then
+  ko "H2 jumeau refusé : la livraison a rougi alors que l'origin est publiée"; journal
+else
+  sha=$(local_tag v1.4.0)
+  if ! grep -q "jumeau Gitea en retard" "$d/sortie.log"; then ko "H2 : le retard du jumeau n'est pas dit"; journal 5
+  elif [ -z "$sha" ] || [ "$(distant refs/heads/main)" != "$sha" ]; then ko "H2 : l'origin a été défaite"
+  elif [ "$(jq -r .revision "$(dirname "$r")/livraison.json")" != "$sha" ]; then ko "H2 : la livraison n'a pas été menée au bout"
+  else ok "H2 jumeau refusé → dit, avec la reprise ; origin publiée, rien défait, livré et prouvé"; fi
+fi
+
 [ "$echec" = 0 ] && echo "banc-livrer : vert" || { echo "banc-livrer : ROUGE" >&2; exit 1; }

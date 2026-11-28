@@ -142,6 +142,26 @@ pousser() {
 # DANS portes.ok (re-revue Codex du 2026-11-24) : le seul `.sha256` voisin se régénère d'un
 # geste, et une archive remplacée puis « re-hachée » passait ; l'empreinte écrite au moment
 # des portes lie l'archive au sha qui les a passées.
+# Le jumeau Gitea (forge de Sam, tâche #5, 2026-11-28) reçoit main et le tag APRÈS l'origin.
+# WHY l'origin reste GitHub : les apps installées lisent leur base de connaissances sur `main`
+# de GitHub (KnowledgeBaseManager) et les techniciens y téléchargent les Releases. WHY par ce
+# script : `pre-push` refuse main et les tags à la main, vers TOUS les remotes. Un échec ici ne
+# défait rien — l'origin est publiée : il se dit, avec la commande de reprise.
+doubler_gitea() {
+  git remote get-url gitea >/dev/null 2>&1 || return 0
+  etape "5 bis. jumeau Gitea"
+  local lu main_g tag_g
+  ICD_LIVRAISON=1 git push --atomic gitea "$sha:refs/heads/main" "refs/tags/$tag" || true
+  lu=$(git ls-remote gitea refs/heads/main "refs/tags/$tag" 2>/dev/null) || lu=""
+  main_g=$(awk '$2 == "refs/heads/main" {print $1}' <<<"$lu")
+  tag_g=$(awk -v r="refs/tags/$tag" '$2 == r {print $1}' <<<"$lu")
+  if [ "$main_g" = "$sha" ] && [ "$tag_g" = "$(git rev-parse "refs/tags/$tag")" ]; then
+    vert "gitea : main = $sha et $tag, comme l'origin"
+  else
+    jaune "jumeau Gitea en retard (main = ${main_g:-absent}, $tag = ${tag_g:-absent}) ; rien défait, l'origin est publiée. Reprise : ICD_LIVRAISON=1 git push --atomic gitea $sha:refs/heads/main refs/tags/$tag"
+  fi
+}
+
 preuve_des_portes() { # $1 = tag ; $2 = sha attendu
   local s="$SORTIES/$1" l_sha="" l_tag="" l_zip="" l_emp="" reste="" emp
   [ -r "$s/portes.ok" ] || rouge "--publier : aucune preuve des portes pour $1 ($s/portes.ok) — livrer par --sans-publier d'abord"
@@ -290,6 +310,7 @@ fi
 # ── 5-6. PUBLICATION ──────────────────────────────────────────────────────────────────
 if [ "$mode" = complet ] || [ "$mode" = "--publier" ]; then
   pousser                                          # pose acquis=1 dès que c'est publié
+  doubler_gitea
 
   etape "6. Release"
   sortie="$SORTIES/$tag"
