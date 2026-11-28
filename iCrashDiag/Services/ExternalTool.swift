@@ -90,7 +90,7 @@ enum ExternalTool {
     /// - Parameter timeout: seconds before the process is terminated (nil = no limit).
     ///   `idevicecrashreport` must not get a short timeout: copying hundreds of logs takes a while.
     static func run(_ name: String, arguments: [String], timeout: TimeInterval? = nil,
-                    idleTimeout: TimeInterval? = nil) -> Result {
+                    idleTimeout: TimeInterval? = nil, progress: (@Sendable () -> Int)? = nil) -> Result {
         guard let executable = resolve(name) else {
             return Result(
                 exitCode: Result.launchFailureCode,
@@ -98,7 +98,8 @@ enum ExternalTool {
                 error: "\(name) not found (searched: \(searchDirectories().joined(separator: ", ")))"
             )
         }
-        return run(executable: executable, arguments: arguments, timeout: timeout, idleTimeout: idleTimeout)
+        return run(executable: executable, arguments: arguments, timeout: timeout,
+                   idleTimeout: idleTimeout, progress: progress)
     }
 
     /// - Parameters:
@@ -106,9 +107,15 @@ enum ExternalTool {
     ///     (nil = no limit). WHY next to `timeout`: a long copy must never be cut by a wall clock,
     ///     but a helper that went silent (a "Trust this computer?" left unanswered, a wedged USB
     ///     service) must not hold the window's loading state forever.
+    ///   - progress: a number that changes whenever the tool is getting somewhere other than on its
+    ///     pipes (the size of the folder it copies into). Sampled by the watchdog thread, never by
+    ///     the caller; a change counts as activity. WHY: a C tool writing to a pipe buffers its
+    ///     lines by blocks, so a slow copy of a few big logs can print nothing for minutes while
+    ///     the folder grows — the silence on the pipes alone would have cut a healthy copy.
     ///   - killGrace: seconds between the SIGTERM and the SIGKILL sent to a helper that ignores it.
     static func run(executable: URL, arguments: [String], timeout: TimeInterval? = nil,
-                    idleTimeout: TimeInterval? = nil, killGrace: TimeInterval = 2) -> Result {
+                    idleTimeout: TimeInterval? = nil, progress: (@Sendable () -> Int)? = nil,
+                    killGrace: TimeInterval = 2) -> Result {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
@@ -157,10 +164,23 @@ enum ExternalTool {
         let finished = AtomicFlag()
         if timeout != nil || idleTimeout != nil {
             let startedAt = ProcessInfo.processInfo.systemUptime
+            // Sampled about four times per idle limit, one second at most: a folder listing per
+            // 50 ms tick would be wasteful, one per minute would be blind.
+            let probeEvery = min(1, (idleTimeout ?? 1) / 4)
             DispatchQueue.global(qos: .utility).async { [weak process] in
+                var lastProgress = progress?()
+                var nextProbe = startedAt + probeEvery
                 while !finished.isSet {
                     guard let process, process.isRunning else { return }
                     let now = ProcessInfo.processInfo.systemUptime
+                    if let progress, now >= nextProbe {
+                        nextProbe = now + probeEvery
+                        let value = progress()
+                        if value != lastProgress {
+                            lastProgress = value
+                            activity.touch()
+                        }
+                    }
                     let overall = timeout.map { now - startedAt >= $0 } ?? false
                     let silent = idleTimeout.map { now - max(activity.last, startedAt) >= $0 } ?? false
                     if overall || silent {

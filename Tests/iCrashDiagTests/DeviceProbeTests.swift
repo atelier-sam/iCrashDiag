@@ -417,6 +417,11 @@ struct DeviceProbeTests {
         #expect(DeviceProbe.classifyPairRecord(ok(hostID)) == .present)
         #expect(DeviceProbe.classifyPairRecord(ok(noRecord)) == .absent)
         #expect(DeviceProbe.classifyPairRecord(ok("")) == .absent)
+        // A UUID inside a message is not a record: only a line that IS the HostID counts, since a
+        // wrong `.present` leads to `validate`, the call that can pair.
+        #expect(DeviceProbe.classifyPairRecord(ok("ERROR: no record for \(udid) (host 1A2B3C4D-0000-4000-8000-00000000F00D)\n")) == .absent)
+        #expect(DeviceProbe.classifyPairRecord(ok("note\n\(hostID)")) == .present)                  // its own line, after another
+        #expect(DeviceProbe.classifyPairRecord(ok("  1A2B3C4D-0000-4000-8000-00000000F00D \r\n")) == .present)
     }
 
     @Test("a passcode-locked, unpaired iPhone is reported as locked")
@@ -474,10 +479,18 @@ struct DeviceProbeTests {
         let runner = ScriptedRunner(.paired(), delay: .milliseconds(100))
         let probe = DeviceProbe(runner: runner, configuration: fast())
         for await _ in probe.probe(udid: udid, knowledgeBase: Fixtures.knowledgeBase) { break }
+        // Counted AT the break, not against a fixed count: when the consumer reaches its break is
+        // the scheduler's business — under a machine load of 30-50 the probe was already in its
+        // domain calls, and the old `calls.count <= 3` went red with nothing wrong (2026-11-24 and
+        // 2026-11-28). What must hold whatever the load: once the stream is left, at most the one
+        // call whose start raced the cancellation, and then nothing more.
+        let atBreak = await runner.calls.count
         try await Task.sleep(for: .milliseconds(500))
-        let calls = await runner.calls
-        #expect(calls.count <= 3)                                    // hostid, validate, maybe the root already in flight
-        #expect(!calls.contains { $0.contains("-q") || $0.first == "idevicediagnostics" })
+        let settled = await runner.calls.count
+        try await Task.sleep(for: .milliseconds(300))
+        let later = await runner.calls.count
+        #expect(settled - atBreak <= 1)
+        #expect(later == settled)                                    // stopped, not merely slow
     }
 
     @Test("cancelling the consuming task stops the pairing poll")

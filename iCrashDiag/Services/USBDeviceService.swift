@@ -27,9 +27,23 @@ final class USBDeviceService: Sendable {
             // service) must not hold the loading state forever. It prints a line per copied log,
             // yet through a pipe stdio writes in blocks of several KB, so the lines come in bursts:
             // the limit is generous. `-k` keeps the phone's logs intact whatever happens.
-            idleTimeout: 180
+            // The folder growing counts as life too: a few big logs can print nothing for minutes.
+            idleTimeout: 180,
+            progress: { Self.footprint(of: directory) }
         )
         return (result.succeeded, result.output + result.error)
+    }
+
+    /// Entries plus bytes of everything under `directory` (the tool may copy into sub-folders):
+    /// changes whenever a copy advances.
+    static func footprint(of directory: URL) -> Int {
+        guard let walk = FileManager.default.enumerator(
+            at: directory, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total = 0
+        for case let file as URL in walk {
+            total &+= 1 &+ ((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
     }
 
     private typealias ProcessResult = ExternalTool.Result

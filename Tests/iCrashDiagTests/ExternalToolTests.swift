@@ -113,6 +113,63 @@ struct ExternalToolTests {
         #expect(r.output.contains("line5"))
     }
 
+    @Test("a tool silent on its pipes but copying into a folder is not cut: the folder's growth is life",
+          .timeLimit(.minutes(1)))
+    func growingFolderKeepsIdleAlive() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("icd-progress-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        // Writes a file every 0.25 s for ~3 s and prints NOTHING (a C tool's stdout, block-buffered
+        // through a pipe, looks exactly like this) — twice the 1.5 s idle limit. The margins are
+        // wide on purpose: these ran on a Mac under a load of 50, where a thin one flaked.
+        let script = "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo x > '\(folder.path)'/log$i.ips; sleep 0.25; done"
+        let r = ExternalTool.run(
+            executable: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", script],
+            timeout: nil, idleTimeout: 1.5,
+            progress: { USBDeviceService.footprint(of: folder) }
+        )
+        #expect(r.exitCode == 0)
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("log12.ips").path))
+    }
+
+    @Test("the same silent copy without a progress probe IS cut by the idle limit (control)",
+          .timeLimit(.minutes(1)))
+    func silentCopyWithoutProbeIsCut() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("icd-progress-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let script = "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo x > '\(folder.path)'/log$i.ips; sleep 0.25; done"
+        let r = ExternalTool.run(
+            executable: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", script],
+            timeout: nil, idleTimeout: 1.5, killGrace: 0.3
+        )
+        #expect(r.exitCode == ExternalTool.Result.timeoutCode)
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("log12.ips").path))
+    }
+
+    @Test("a silent tool whose folder does not grow is still stopped, probe or not", .timeLimit(.minutes(1)))
+    func silentFrozenFolderIsCut() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("icd-progress-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let start = Date()
+        let r = ExternalTool.run(
+            executable: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", "exec sleep 8"],
+            timeout: nil, idleTimeout: 0.8,
+            progress: { USBDeviceService.footprint(of: folder) }, killGrace: 0.3
+        )
+        #expect(r.exitCode == ExternalTool.Result.timeoutCode)
+        #expect(Date().timeIntervalSince(start) < 6)
+    }
+
     @Test("a hung tool is terminated after its timeout", .timeLimit(.minutes(1)))
     func timeoutTerminates() {
         let start = Date()

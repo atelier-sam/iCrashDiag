@@ -125,9 +125,12 @@ struct DeviceProbe: Sendable {
 
     /// `idevicepair hostid` prints the record's HostID (a UUID) or "(null)" when this Mac holds no
     /// record for the device.
+    ///
+    /// WHY a whole line: a UUID in the middle of a message (an error naming the device, a debug
+    /// line) is not a record, and a wrong `.present` leads to `validate`, the call that can pair.
     static func classifyPairRecord(_ result: ExternalTool.Result) -> PairRecord {
         guard result.succeeded else { return .unreadable(classifyPairing(result)) }
-        let uuid = #"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"#
+        let uuid = #"(?m)^[ \t]*[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}[ \t\r]*$"#
         return result.output.range(of: uuid, options: .regularExpression) != nil ? .present : .absent
     }
 
