@@ -17,6 +17,8 @@ struct AnalysisOverview: Sendable {
         let count: Int
         let first: Date
         let last: Date
+        /// Hardware origin (`FaultOrigin`): only then is `component` a part to check.
+        var pointsAtHardware: Bool = false
 
         var id: String { patternID }
 
@@ -81,7 +83,7 @@ struct AnalysisOverview: Sendable {
         guard let dominant else { return [] }
         let others = causes.filter {
             $0.patternID != dominant.patternID
-                && $0.severity.isHardwareFault
+                && $0.pointsAtHardware
                 && $0.count >= Self.recurringHardwareThreshold
         }
         return [dominant] + others
@@ -117,7 +119,8 @@ struct AnalysisOverview: Sendable {
         let causes = report.topPatterns.compactMap { p -> Cause? in
             guard let span = dates[p.patternID] else { return nil }
             return Cause(patternID: p.patternID, title: p.title, severity: p.severity,
-                         component: p.component, count: p.count, first: span.first, last: span.last)
+                         component: p.component, count: p.count, first: span.first, last: span.last,
+                         pointsAtHardware: p.pointsAtHardware)
         }
         let dominantID = report.dominantDiagnosis?.patternID
         let dominant = causes.first { $0.patternID == dominantID }

@@ -14,9 +14,12 @@ struct PatternDefinition: Codable, Sendable {
     let testProcedure: [String]
     let modelsAffected: [String]
     let relatedPatterns: [String]
+    /// "hardware" | "software" | "undetermined" (`FaultOrigin`). Optional: the knowledge base is
+    /// served over the air to apps that do not know the key and simply ignore it.
+    var origin: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, keywords, category, component, severity, confidence, title, diagnosis, probabilities
+        case id, keywords, category, component, severity, confidence, title, diagnosis, probabilities, origin
         case repairSteps = "repair_steps"
         case testProcedure = "test_procedure"
         case modelsAffected = "models_affected"

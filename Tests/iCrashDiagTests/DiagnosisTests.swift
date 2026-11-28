@@ -70,7 +70,7 @@ struct DiagnosisTests {
         ])
         let log = try #require(logs.first)
         let d = try #require(engine.diagnose(crash: log))
-        #expect(d.severity.isHardwareFault)
+        #expect(d.pointsAtHardware)
     }
 
     @Test("a keyword ending with a digit never matches a longer number")
@@ -247,6 +247,34 @@ struct DiagnosisTests {
         let report = engine.analyzeAll(crashes: logs)
         #expect(report.totalCrashes == 1)
         #expect(report.otherLogsCount == 2)
+    }
+
+    @Test("a critical pattern counts as hardware only when its origin is hardware, and an undetermined one names no part")
+    func criticalIsAGravityNotAnOrigin() throws {
+        // Task #3: zone map exhaustion (software) and a CPU watchdog (undetermined) are both
+        // "critical" in the knowledge base; neither may send the technician to change a part.
+        let logs = try Fixtures.parse([
+            Fixtures.kernelPanic(reason: "panic(cpu 0 caller 0xfffffff0): zone map exhausted while allocating"),
+            Fixtures.kernelPanic(reason: "panic(cpu 1 caller 0xfffffff0): CPU watchdog timeout: stuck CPU 1"),
+            Fixtures.kernelPanic(reason: "panic(cpu 1 caller 0xfffffff0): CPU watchdog timeout: stuck CPU 1"),
+        ])
+        let diagnoses = logs.map { engine.diagnose(crash: $0) }
+        #expect(diagnoses.map { $0?.patternID } == ["jetsam_zone_map_exhaustion", "kernel_cpu_watchdog_timeout", "kernel_cpu_watchdog_timeout"])
+        #expect(diagnoses.map { $0?.severity } == [.critical, .critical, .critical])
+        #expect(diagnoses.map { $0?.origin } == [.software, .undetermined, .undetermined])
+        let report = engine.analyzeAll(crashes: logs)
+        #expect(report.hardwareEvents == 0)
+        #expect(report.overallVerdict.level == .software)
+        #expect(report.overallVerdict.summary == "2/3 crashes: \(try #require(diagnoses[1]?.title))")
+    }
+
+    @Test("a pattern without a declared origin keeps the old reading: critical and hardware point at a part")
+    func undeclaredOriginKeepsTheOldReading() {
+        #expect(FaultOrigin.resolve(declared: nil, severity: .critical) == .hardware)
+        #expect(FaultOrigin.resolve(declared: nil, severity: .hardware) == .hardware)
+        #expect(FaultOrigin.resolve(declared: nil, severity: .software) == .software)
+        #expect(FaultOrigin.resolve(declared: "bogus", severity: .informational) == .software)
+        #expect(FaultOrigin.resolve(declared: "undetermined", severity: .critical) == .undetermined)
     }
 
     @Test("only analytics files → clear, never a hardware claim")

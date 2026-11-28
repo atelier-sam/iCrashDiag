@@ -7,6 +7,10 @@ struct PatternFrequency: Codable, Identifiable, Sendable {
     let count: Int
     let severity: Severity
     let component: String
+    /// Absent from caches written before 1.4.0: `pointsAtHardware` then reads the severity.
+    var origin: FaultOrigin? = nil
+
+    var pointsAtHardware: Bool { (origin ?? .legacy(severity)) == .hardware }
 }
 
 /// What the overview may claim. Four levels so the screen can never say "no issue" while

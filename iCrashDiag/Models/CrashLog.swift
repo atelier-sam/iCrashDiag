@@ -119,8 +119,30 @@ enum Severity: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// A fault that points at a component (what the hardware verdict counts).
-    var isHardwareFault: Bool { self == .critical || self == .hardware }
+}
+
+/// Where a fault comes from — a separate axis from how grave it is (`Severity`).
+///
+/// WHY (task #3, 2026-11-28): `critical` meant gravity in the knowledge base, but the verdict
+/// read it as "hardware": a memory exhaustion (jetsam) or a kernel use-after-free counted as a
+/// failing PART and the technician was sent to change one. Product rule: « critical » is a
+/// gravity; only a declared hardware origin designates a part, and an undetermined one never
+/// names it.
+enum FaultOrigin: String, Codable, Sendable {
+    case hardware
+    case software
+    case undetermined
+
+    /// The pattern's declared `origin`, else the old reading of its severity: a knowledge base
+    /// published before the field (or a cache written by 1.3.1) behaves exactly as it did.
+    static func resolve(declared: String?, severity: Severity) -> FaultOrigin {
+        if let declared, let origin = FaultOrigin(rawValue: declared) { return origin }
+        return legacy(severity)
+    }
+
+    static func legacy(_ severity: Severity) -> FaultOrigin {
+        severity == .critical || severity == .hardware ? .hardware : .software
+    }
 }
 
 struct StackFrame: Codable, Sendable {

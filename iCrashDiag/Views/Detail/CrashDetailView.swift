@@ -271,7 +271,7 @@ private struct CauseBox: View {
                     .lineSpacing(1)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                if diagnosis.severity.isHardwareFault {
+                if diagnosis.pointsAtHardware {
                     Text("Part to check: **\(diagnosis.component)**", bundle: .module)
                         .font(.system(size: 13))
                         .foregroundStyle(Color.inkSoft)

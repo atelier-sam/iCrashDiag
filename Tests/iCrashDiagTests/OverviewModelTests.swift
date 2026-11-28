@@ -71,7 +71,8 @@ struct OverviewModelTests {
     }
 
     private func cause(_ id: String, _ severity: Severity, _ count: Int) -> AnalysisOverview.Cause {
-        .init(patternID: id, title: id, severity: severity, component: "", count: count, first: .distantPast, last: .distantPast)
+        .init(patternID: id, title: id, severity: severity, component: "", count: count, first: .distantPast, last: .distantPast,
+              pointsAtHardware: FaultOrigin.legacy(severity) == .hardware)
     }
 
     @Test("Sam's iPhone SE: only mic1 reaches the synthesis, the four others are folded")

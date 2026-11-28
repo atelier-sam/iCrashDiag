@@ -292,7 +292,7 @@ private struct VerdictPanel: View {
     /// "Part to check: **Lightning flex cable**", or the cause when it names no part.
     private var answer: Text? {
         if let dominant = overview.dominant {
-            return dominant.severity.isHardwareFault
+            return dominant.pointsAtHardware
                 ? Text("Part to check: **\(dominant.component)**", bundle: .module)
                 : Text(verbatim: dominant.shortTitle)
         }

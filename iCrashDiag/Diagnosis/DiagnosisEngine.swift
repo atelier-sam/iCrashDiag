@@ -58,17 +58,19 @@ final class DiagnosisEngine: Sendable {
         let bySensor = sensorText.isEmpty ? nil : knowledgeBase.bestMatch(in: sensorText)
         guard !searchText.isEmpty, let best = bySensor ?? knowledgeBase.bestMatch(in: searchText) else { return nil }
 
+        let severity = Severity(rawValue: best.severity) ?? .informational
         return Diagnosis(
             patternID: best.id,
             title: best.title,
-            severity: Severity(rawValue: best.severity) ?? .informational,
+            severity: severity,
             component: knowledgeBase.componentName(for: best.component),
             confidencePercent: best.confidence,
             probabilities: best.probabilities.map { Probability(cause: $0.cause, percent: $0.percent, description: $0.description) },
             repairSteps: best.repairSteps,
             testProcedure: best.testProcedure,
             affectedModels: best.modelsAffected,
-            relatedPatterns: best.relatedPatterns
+            relatedPatterns: best.relatedPatterns,
+            origin: FaultOrigin.resolve(declared: best.origin, severity: severity)
         )
     }
 
@@ -141,7 +143,7 @@ final class DiagnosisEngine: Sendable {
             faults.first { $0.diagnosis?.patternID == top.patternID }?.diagnosis
         }
 
-        let hardwareEvents = faults.count { $0.diagnosis?.severity.isHardwareFault ?? false }
+        let hardwareEvents = faults.count { $0.diagnosis?.pointsAtHardware ?? false }
         let level = Self.verdictLevel(faults: faults.count, hardwareEvents: hardwareEvents)
         let confidence = applyConfidenceModifiers(
             baseConfidence: dominant?.confidencePercent ?? 50,
@@ -152,7 +154,10 @@ final class DiagnosisEngine: Sendable {
 
         let verdictSummary: String
         if let dom = dominant, let top = dominantFrequency {
-            verdictSummary = "\(top.count)/\(faults.count) crashes: \(dom.title) — \(dom.component)"
+            // A part is named only for a hardware origin (`FaultOrigin`).
+            verdictSummary = dom.pointsAtHardware
+                ? "\(top.count)/\(faults.count) crashes: \(dom.title) — \(dom.component)"
+                : "\(top.count)/\(faults.count) crashes: \(dom.title)"
         } else if faults.isEmpty {
             verdictSummary = "No crash among \(logs.count) logs"
         } else {
@@ -199,33 +204,33 @@ final class DiagnosisEngine: Sendable {
     /// WHY bands and not severity rank: "critical" vs "hardware" is a KB nuance; the technician
     /// needs the part that fails most often first.
     static func patternFrequencies(of logs: [CrashLog]) -> [PatternFrequency] {
-        var counts: [String: (title: String, count: Int, severity: Severity, component: String)] = [:]
+        var counts: [String: (title: String, count: Int, severity: Severity, component: String, origin: FaultOrigin?)] = [:]
         for c in logs {
             guard let d = c.diagnosis else { continue }
             if var existing = counts[d.patternID] {
                 existing.count += 1
                 counts[d.patternID] = existing
             } else {
-                counts[d.patternID] = (d.title, 1, d.severity, d.component)
+                counts[d.patternID] = (d.title, 1, d.severity, d.component, d.origin)
             }
         }
         return counts.map { key, val in
-            PatternFrequency(patternID: key, title: val.title, count: val.count, severity: val.severity, component: val.component)
+            PatternFrequency(patternID: key, title: val.title, count: val.count, severity: val.severity,
+                             component: val.component, origin: val.origin)
         }
         .sorted { a, b in
-            if band(a.severity) != band(b.severity) { return band(a.severity) < band(b.severity) }
+            if band(a) != band(b) { return band(a) < band(b) }
             if a.count != b.count { return a.count > b.count }
             if a.severity.rank != b.severity.rank { return a.severity.rank < b.severity.rank }
             return a.patternID < b.patternID
         }
     }
 
-    private static func band(_ s: Severity) -> Int {
-        switch s {
-        case .critical, .hardware: return 0
-        case .software:            return 1
-        case .informational:       return 2
-        }
+    /// 0 = hardware origin, 1 = any other fault (a critical one of software or undetermined
+    /// origin ranks first inside it, by `severity.rank`), 2 = informational.
+    private static func band(_ p: PatternFrequency) -> Int {
+        if p.pointsAtHardware { return 0 }
+        return p.severity == .informational ? 2 : 1
     }
 
     private static let dayFormatter: DateFormatter = {

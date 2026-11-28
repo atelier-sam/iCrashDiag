@@ -11,6 +11,11 @@ struct Diagnosis: Codable, Sendable {
     let testProcedure: [String]
     let affectedModels: [String]
     let relatedPatterns: [String]
+    /// Absent from caches written before 1.4.0: `pointsAtHardware` then reads the severity.
+    var origin: FaultOrigin? = nil
+
+    /// What the hardware verdict counts and what may name a part (`FaultOrigin`).
+    var pointsAtHardware: Bool { (origin ?? .legacy(severity)) == .hardware }
 }
 
 struct Probability: Codable, Sendable {
