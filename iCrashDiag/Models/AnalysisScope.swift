@@ -85,6 +85,51 @@ struct LogDay: Identifiable, Sendable {
     }
 }
 
+/// Logs that say the same thing, as one row of the list: "250 × SMC S.sensor array [1] =
+/// 0x200000, 29 Nov → 1 Dec". WHY: a customer's iPhone writes the same panic hundreds of
+/// times; a list of 250 identical rows by date hid the one log that differed (Sam, 2026-12-02:
+/// « regrouper les erreurs et afficher uniquement les causes »). Each log stays one click away.
+struct LogGroup: Identifiable, Sendable {
+    /// What the logs share: the cause and its decoded line, or the kind of log and its summary.
+    let id: String
+    /// Most recent first.
+    let logs: [CrashLog]
+
+    var count: Int { logs.count }
+    var latest: CrashLog? { logs.first }
+    var first: Date? { logs.last?.timestamp }
+    var last: Date? { logs.first?.timestamp }
+    var restarts: Int { logs.count(where: \.isRebootEvent) }
+
+    /// Groups `logs` by what they say. Order: the most frequent first, then the most recent;
+    /// a group's logs keep the newest first.
+    static func group(_ logs: [CrashLog]) -> [LogGroup] {
+        var order: [String] = []
+        var buckets: [String: [CrashLog]] = [:]
+        for log in logs.sorted(by: { $0.timestamp > $1.timestamp }) {
+            let key = key(for: log)
+            if buckets[key] == nil { order.append(key) }
+            buckets[key, default: []].append(log)
+        }
+        return order.compactMap { key in buckets[key].map { LogGroup(id: key, logs: $0) } }
+            .sorted { a, b in
+                if a.count != b.count { return a.count > b.count }
+                return (a.last ?? .distantPast) > (b.last ?? .distantPast)
+            }
+    }
+
+    /// A decoded log groups by its pattern AND its decoded line: two SMC words on the same
+    /// part are two rows. A keyword reading groups by its pattern and kind of log; an
+    /// unexplained log by its kind and its summary (process, silent service, sensor…).
+    static func key(for log: CrashLog) -> String {
+        if let diagnosis = log.diagnosis {
+            let evidence = diagnosis.evidence?.joined(separator: "|") ?? ""
+            return "p:\(diagnosis.patternID)|\(log.category.rawValue)|\(evidence)"
+        }
+        return "c:\(log.category.rawValue)|\(LogSummary.detail(for: log))"
+    }
+}
+
 /// The short text of a list row: what the log says, without opening it.
 enum LogSummary {
 

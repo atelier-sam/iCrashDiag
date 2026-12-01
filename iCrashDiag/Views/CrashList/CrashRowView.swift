@@ -11,14 +11,23 @@ struct CrashRowView: View {
     /// (the cause is already the list's title).
     var showsCause: Bool = true
     var isLocked: Bool = false
+    /// Outside a day's section (a group's logs span days): the day before the time.
+    var showsDate: Bool = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(crash.timestamp, format: .dateTime.hour().minute())
-                .font(.system(size: 12))
-                .monospacedDigit()
-                .foregroundStyle(Color.inkFaint)
-                .frame(width: 40, alignment: .leading)
+            Group {
+                if showsDate {
+                    Text(crash.timestamp, format: .dateTime.day().month(.abbreviated).hour().minute())
+                } else {
+                    Text(crash.timestamp, format: .dateTime.hour().minute())
+                }
+            }
+            .font(.system(size: 12))
+            .monospacedDigit()
+            .foregroundStyle(Color.inkFaint)
+            .lineLimit(1)
+            .frame(width: showsDate ? 92 : 40, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {

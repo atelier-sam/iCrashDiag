@@ -125,6 +125,35 @@ struct OverviewModelTests {
         #expect(o.period.map { calendar.component(.day, from: $0.start) } == 30)
     }
 
+    @Test("the list groups logs that say the same thing: one row per decoded code, per crashing app")
+    func logsGroupedByWhatTheySay() throws {
+        let otherWord = Fixtures.smcCoilIPhone15Reason.replacingOccurrences(of: "0x200000", with: "0x100000")
+        let logs = try Fixtures.parse([
+            Fixtures.kernelPanic(reason: Fixtures.smcCoilIPhone15Reason, product: "iPhone15,4", date: "2026-11-29 10:00:00.00 +0100"),
+            Fixtures.kernelPanic(reason: Fixtures.smcCoilIPhone15Reason, product: "iPhone15,4", date: "2026-12-01 14:08:00.00 +0100"),
+            Fixtures.kernelPanic(reason: Fixtures.smcCoilIPhone15Reason, product: "iPhone15,4", date: "2026-11-30 12:00:00.00 +0100"),
+            Fixtures.kernelPanic(reason: otherWord, product: "iPhone15,4", date: "2026-11-30 13:00:00.00 +0100"),
+            Fixtures.appCrash(process: "MobileSafari", date: "2026-11-20 00:00:15.00 +0100"),
+            Fixtures.appCrash(process: "MobileSafari", date: "2026-11-21 00:00:15.00 +0100"),
+            Fixtures.appCrash(process: "SpringBoard", date: "2026-11-22 00:00:15.00 +0100"),
+        ])
+        let engine = DiagnosisEngine(knowledgeBase: Fixtures.knowledgeBase)
+        let diagnosed = logs.map { var l = $0; l.diagnosis = engine.diagnose(crash: l); return l }
+        let groups = LogGroup.group(diagnosed)
+
+        #expect(groups.map(\.count) == [3, 2, 1, 1])
+        #expect(groups.reduce(0) { $0 + $1.count } == diagnosed.count)     // nothing lost
+        let coil = try #require(groups.first)
+        #expect(coil.latest?.diagnosis?.patternID == "ref:wireless_coil")
+        #expect(coil.restarts == 3)
+        // Newest first inside a group; the period runs from the first to the last.
+        #expect(coil.latest.map { calendar.component(.day, from: $0.timestamp) } == 1)
+        #expect(coil.first.map { calendar.component(.day, from: $0) } == 29)
+        // The other SMC word is its own row, never folded into the coil's.
+        #expect(groups.filter { $0.logs.allSatisfy { $0.category == .kernelPanic } }.count == 2)
+        #expect(groups[1].logs.allSatisfy { $0.processName == "MobileSafari" })
+    }
+
     @Test("short cause titles, iOS version, panic line evidence")
     func overviewHelpers() throws {
         #expect(AnalysisOverview.Cause.shorten("GPU hang — graphics processor lockup") == "GPU hang")

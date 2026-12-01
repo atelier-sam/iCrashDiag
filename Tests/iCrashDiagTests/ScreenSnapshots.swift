@@ -215,6 +215,11 @@ struct ScreenSnapshots {
                            to: out.appendingPathComponent("fenetre-cause-\(suffix).png"))
                 vm.show(.synthesis)
             }
+            // Every log of the phone, grouped by what they say.
+            vm.show(.allLogs)
+            try render(ContentView(), vm: vm, width: 1280, height: 860, dark: dark,
+                       to: out.appendingPathComponent("fenetre-journaux-\(suffix).png"))
+            vm.show(.synthesis)
         }
     }
 

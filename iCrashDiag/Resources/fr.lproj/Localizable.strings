@@ -182,6 +182,12 @@
 /* Détail d'un journal */
 "What the log says" = "Ce que dit le journal";
 "Possible causes" = "Causes possibles";
+"^[%lld log](inflect: true), by date" = "^[%lld journal](inflect: true), par date";
+"^[%lld log](inflect: true) in ^[%lld group](inflect: true)" = "^[%lld journal](inflect: true) en ^[%lld groupe](inflect: true)";
+"Group by cause" = "Regrouper par cause";
+"Each log by date" = "Chaque journal, par date";
+"Fold these logs" = "Replier ces journaux";
+"Show each of these logs" = "Voir chacun de ces journaux";
 "Repair" = "Réparation";
 "Check after repair" = "Contrôle après réparation";
 "No known cause" = "Aucune cause connue";
