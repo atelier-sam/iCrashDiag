@@ -82,6 +82,9 @@ struct PartReferenceTests {
         #expect(d.pairing == true)
         #expect(d.evidence == ["SMC S.sensor array [1] = 0x200000"])
         #expect(!(d.sources ?? []).isEmpty)
+        // The line's note is for whoever maintains the table ("KB said 'Proximity sensor'…"),
+        // never a repair step shown to the technician.
+        #expect(!d.repairSteps.contains { $0.contains("KB said") || $0.contains("2026-12-01") })
     }
 
     @Test("same code on an iPhone 14 → front sensor flex: the model decides, not the code alone")

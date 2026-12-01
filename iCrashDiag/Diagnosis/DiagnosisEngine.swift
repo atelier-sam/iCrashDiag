@@ -105,7 +105,9 @@ final class DiagnosisEngine: Sendable {
         let candidates = matches.map(\.part) + first.entry.alternatives.compactMap { partsByID[$0] }
         for p in candidates where !partsInOrder.contains(where: { $0.id == p.id }) { partsInOrder.append(p) }
         let alternatives = partsInOrder.dropFirst().map(name)
-        let note = (fr ? first.entry.noteFR : first.entry.noteEN).map { [$0] } ?? []
+        // WHY no `note` here: a line's note documents the table for its maintainer (how the code
+        // was settled, what the old base said); the technician gets the part, the alternatives,
+        // the pairing warning and the bench test, never that history.
         let replace = fr ? "Remplacer : \(name(first.part))" : "Replace: \(name(first.part))"
         let rule = alternatives.isEmpty ? [] : [fr ? "Sinon, écarter : " + alternatives.joined(separator: ", ")
                                                     : "Otherwise rule out: " + alternatives.joined(separator: ", ")]
@@ -117,7 +119,7 @@ final class DiagnosisEngine: Sendable {
             component: name(first.part),
             confidencePercent: Self.confidence(first.entry.certainty),
             probabilities: [],
-            repairSteps: [replace] + rule + pairingStep + note,
+            repairSteps: [replace] + rule + pairingStep,
             testProcedure: fr ? first.part.benchTestFR : first.part.benchTestEN,
             affectedModels: first.entry.models,
             relatedPatterns: [],
