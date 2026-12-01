@@ -28,7 +28,9 @@ struct ExportService: Sendable {
             md += "- **Usage telemetry set aside**: \(report.telemetryCount) files (not faults)\n"
         }
         let verdict = report.overallVerdict
-        md += "- **Verdict**: \(verdict.level.exportLabel) — \(verdict.confidence)% confidence\n\n"
+        // No "% confidence": hand-written in the base, never measured; a customer report must
+        // not carry a certainty nothing backs (Sam, 2026-12-01).
+        md += "- **Verdict**: \(verdict.level.exportLabel)\n\n"
 
         // The count is the dominant pattern's own, not the first row of topPatterns (which may
         // be another pattern of the same severity).
@@ -38,11 +40,16 @@ struct ExportService: Sendable {
             md += "**\(diag.title)**\n\n"
             md += "\(top.count)/\(report.totalCrashes) crashes — \(diag.component)\n\n"
 
-            md += "### Probabilities\n"
-            for p in diag.probabilities {
-                md += "- \(p.percent)% — \(p.cause)\n"
+            if let evidence = diag.evidence, !evidence.isEmpty {
+                md += "Evidence: \(evidence.joined(separator: "; "))\n\n"
             }
-            md += "\n"
+            if !diag.probabilities.isEmpty {
+                md += "### Possible causes\n"
+                for p in diag.probabilities {
+                    md += "- \(p.cause)\n"
+                }
+                md += "\n"
+            }
 
             md += "### Recommended Repair\n"
             for step in diag.repairSteps {

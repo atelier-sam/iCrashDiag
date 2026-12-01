@@ -181,7 +181,7 @@
 
 /* Détail d'un journal */
 "What the log says" = "Ce que dit le journal";
-"Likely causes" = "Causes probables";
+"Possible causes" = "Causes possibles";
 "Repair" = "Réparation";
 "Check after repair" = "Contrôle après réparation";
 "No known cause" = "Aucune cause connue";
@@ -402,3 +402,34 @@
 "Code for this model, single source" = "Code de ce modèle, une seule source";
 "Disputed code: rule out the alternatives" = "Code contesté : écarter les autres pièces";
 "Code for this model" = "Code de ce modèle";
+"In the only restart." = "Dans l'unique redémarrage.";
+"In each of the %lld restarts." = "Dans chacun des %lld redémarrages.";
+"In %lld of the %lld restarts." = "Dans %lld des %lld redémarrages.";
+"In %lld of the ^[%lld error](inflect: true)." = "Dans %lld des ^[%lld erreur](inflect: true).";
+"1 restart" = "1 redémarrage";
+"%lld restarts" = "%lld redémarrages";
+"^[%lld error](inflect: true), no restart" = "^[%lld erreur](inflect: true), aucun redémarrage";
+"Errors without restart" = "Erreurs sans redémarrage";
+" and ^[%lld error](inflect: true), in ^[%lld file](inflect: true)." = " et ^[%lld erreur](inflect: true), dans ^[%lld fichier](inflect: true).";
+", in ^[%lld file](inflect: true)." = ", dans ^[%lld fichier](inflect: true).";
+"Restarts per day" = "Redémarrages par jour";
+"Restarts per week" = "Redémarrages par semaine";
+"Restarts per month" = "Redémarrages par mois";
+"Errors per day" = "Erreurs par jour";
+"Errors per week" = "Erreurs par semaine";
+"Errors per month" = "Erreurs par mois";
+"Peak: %lld restarts on %@" = "Pic : %lld redémarrages le %@";
+"Peak: %lld restarts, from %@" = "Pic : %lld redémarrages, à partir du %@";
+"Peak: %lld errors on %@" = "Pic : %lld erreurs le %@";
+"Peak: %lld errors, from %@" = "Pic : %lld erreurs, à partir du %@";
+"No restart, ^[%lld error](inflect: true), in ^[%lld file](inflect: true)." = "Aucun redémarrage, ^[%lld erreur](inflect: true), dans ^[%lld fichier](inflect: true).";
+"No restart and no error, in ^[%lld file](inflect: true)." = "Aucun redémarrage ni erreur, dans ^[%lld fichier](inflect: true).";
+"And ^[%lld error](inflect: true) without restart, in the logs." = "Et ^[%lld erreur](inflect: true) sans redémarrage, dans les journaux.";
+"Last restart" = "Dernier redémarrage";
+"Last error" = "Dernière erreur";
+"No fault" = "Aucune panne";
+"Phones" = "Téléphones";
+"Other phones" = "Autres téléphones";
+"At the bench: " = "Au banc : ";
+"Also at the bench" = "Aussi au banc";
+"^[%lld fault](inflect: true)" = "^[%lld panne](inflect: true)";

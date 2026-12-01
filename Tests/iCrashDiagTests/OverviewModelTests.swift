@@ -63,11 +63,15 @@ struct OverviewModelTests {
         #expect(corrupted.buckets.count <= 400)
     }
 
-    private func overview(causes: [AnalysisOverview.Cause], dominant: String?, unexplained: Int = 0) -> AnalysisOverview {
-        AnalysisOverview(filesRead: 0, faults: causes.reduce(unexplained) { $0 + $1.count }, otherLogs: 0, telemetry: 0,
-                         unexplainedFaults: unexplained, reboots: 0, causes: causes,
-                         dominant: causes.first { $0.patternID == dominant }, period: nil, primaryDevice: nil,
-                         iosVersion: nil, evidence: [], timeline: .empty)
+    /// An overview whose restarts are `restarts` and whose errors are `errors`.
+    private func overview(restarts: [AnalysisOverview.Cause], errors: [AnalysisOverview.Cause] = [],
+                          dominant: String?, unexplainedRestarts: Int = 0) -> AnalysisOverview {
+        let reboots = restarts.reduce(unexplainedRestarts) { $0 + $1.count }
+        return AnalysisOverview(filesRead: 0, faults: reboots + errors.reduce(0) { $0 + $1.count }, otherLogs: 0,
+                                telemetry: 0, unexplainedFaults: unexplainedRestarts, reboots: reboots,
+                                causes: restarts + errors, dominant: (restarts + errors).first { $0.patternID == dominant },
+                                period: nil, primaryDevice: nil, iosVersion: nil, evidence: [], timeline: .empty,
+                                restartCauses: restarts, errorCauses: errors, unexplainedRestarts: unexplainedRestarts)
     }
 
     private func cause(_ id: String, _ severity: Severity, _ count: Int) -> AnalysisOverview.Cause {
@@ -75,31 +79,50 @@ struct OverviewModelTests {
               pointsAtHardware: FaultOrigin.legacy(severity) == .hardware)
     }
 
-    @Test("Sam's iPhone SE: only mic1 reaches the synthesis, the four others are folded")
+    @Test("Sam's iPhone SE: only mic1 is in sight among the restarts, the errors are counted apart")
     func oneFaultOnScreen() {
-        let o = overview(causes: [
-            cause("mic1_missing", .hardware, 276), cause("gpu_hang", .hardware, 1),
-            cause("ota_failure", .software, 36), cause("objc_exception", .software, 1), cause("jetsam", .informational, 8),
-        ], dominant: "mic1_missing", unexplained: 2)
-        #expect(o.significantCauses.map(\.patternID) == ["mic1_missing"])
-        #expect(o.minorCauses.count == 4)
-        #expect(o.minorFaults == 1 + 36 + 1 + 8 + 2)
+        let o = overview(restarts: [cause("mic1_missing", .hardware, 276), cause("gpu_hang", .hardware, 1)],
+                         errors: [cause("ota_failure", .software, 36), cause("jetsam", .informational, 8)],
+                         dominant: "mic1_missing", unexplainedRestarts: 2)
+        #expect(o.shownRestartCauses.map(\.patternID) == ["mic1_missing"])
+        #expect(o.foldedRestartCauses.map(\.patternID) == ["gpu_hang"])
+        #expect(o.foldedRestarts == 1 + 2)
+        #expect(o.reboots == 279)
+        #expect(o.errors == 44)
     }
 
-    @Test("a second RECURRING hardware cause is a second fault and stays on screen")
+    @Test("a second RECURRING hardware cause of restarts is a second fault and stays in sight")
     func secondHardwareFault() {
-        let o = overview(causes: [
-            cause("mic1_missing", .hardware, 40), cause("battery_smc", .critical, 3), cause("gpu_hang", .hardware, 2),
-        ], dominant: "mic1_missing")
-        #expect(o.significantCauses.map(\.patternID) == ["mic1_missing", "battery_smc"])
-        #expect(o.minorCauses.map(\.patternID) == ["gpu_hang"])
+        let o = overview(restarts: [cause("mic1_missing", .hardware, 40), cause("battery_smc", .critical, 3),
+                                    cause("gpu_hang", .hardware, 2)], dominant: "mic1_missing")
+        #expect(o.shownRestartCauses.map(\.patternID) == ["mic1_missing", "battery_smc"])
+        #expect(o.foldedRestartCauses.map(\.patternID) == ["gpu_hang"])
     }
 
-    @Test("no dominant cause: nothing is singled out, every cause stays in the browser")
+    @Test("no dominant cause: the first restart causes are shown, nothing is lost")
     func noDominant() {
-        let o = overview(causes: [cause("objc_exception", .software, 4)], dominant: nil, unexplained: 5)
-        #expect(o.significantCauses.isEmpty)
-        #expect(o.minorFaults == 9)
+        let o = overview(restarts: [cause("panic_a", .software, 4), cause("panic_b", .software, 1)], dominant: nil)
+        #expect(o.shownRestartCauses.map(\.patternID) == ["panic_a", "panic_b"])
+        #expect(o.foldedRestarts == 0)
+    }
+
+    @Test("the customer iPhone 15: 250 restarts are the faults, the app crash is an error, the period follows the restarts")
+    func restartsApartFromErrors() throws {
+        let logs = try Fixtures.parse([
+            Fixtures.kernelPanic(reason: Fixtures.smcCoilIPhone15Reason, product: "iPhone15,4", date: "2026-11-30 15:19:52.00 +0100"),
+            Fixtures.kernelPanic(reason: Fixtures.smcCoilIPhone15Reason, product: "iPhone15,4", date: "2026-12-01 12:20:00.00 +0100"),
+            Fixtures.appCrash(process: "MobileSafari", date: "2026-11-20 00:00:15.00 +0100"),
+        ])
+        let engine = DiagnosisEngine(knowledgeBase: Fixtures.knowledgeBase)
+        let diagnosed = logs.map { var l = $0; l.diagnosis = engine.diagnose(crash: l); return l }
+        let o = AnalysisOverview.make(logs: diagnosed, report: engine.analyzeAll(crashes: diagnosed), calendar: calendar)
+        #expect(o.reboots == 2)
+        #expect(o.errors == 1)
+        #expect(o.restartCauses.map(\.patternID) == ["ref:wireless_coil"])
+        #expect(o.restartCauses.first?.count == 2)
+        #expect(!o.errorCauses.contains { $0.patternID == "ref:wireless_coil" })
+        // The app crash of 20 November does not stretch the period: it starts at the first restart.
+        #expect(o.period.map { calendar.component(.day, from: $0.start) } == 30)
     }
 
     @Test("short cause titles, iOS version, panic line evidence")

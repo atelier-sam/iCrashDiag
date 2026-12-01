@@ -163,7 +163,8 @@ struct ScreenSnapshots {
 
         let kb = KnowledgeBase(directory: RealFolderReport.repoKnowledgeDir)
         let parser = CrashParserEngine(knowledgeBase: kb)
-        let engine = DiagnosisEngine(knowledgeBase: kb)
+        // The screens' language for the parts and steps too, not only for the labels.
+        let engine = DiagnosisEngine(knowledgeBase: kb, french: (Self.env["ICD_SNAPSHOT_LANG"] ?? "fr") == "fr")
         var logs: [CrashLog] = []
         if let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) {
             for case let url as URL in e where url.pathExtension.lowercased() == "ips" {
@@ -176,7 +177,16 @@ struct ScreenSnapshots {
         let report = engine.analyzeAll(crashes: logs)
 
         let vm = AppViewModel(historyStore: .throwaway())
-        vm.sessionHistory = []
+        // The other phones of the rail: made-up entries (models only, no customer's name), so
+        // the list of phones shows without the user's own history.
+        vm.sessionHistory = [
+            AnalysisSession(date: .now.addingTimeInterval(-3_600 * 5), sourceLabel: "a", deviceModel: "iPhone 14 Pro",
+                            crashes: [], storedFolderPath: "/nonexistent/a"),
+            AnalysisSession(date: .now.addingTimeInterval(-86_400 * 2), sourceLabel: "b", deviceModel: "iPhone SE (2nd generation)",
+                            crashes: [], storedFolderPath: "/nonexistent/b"),
+            AnalysisSession(date: .now.addingTimeInterval(-86_400 * 6), sourceLabel: "c", deviceModel: "iPhone 16",
+                            crashes: [], storedFolderPath: "/nonexistent/c"),
+        ]
         vm.present(logs: logs, report: report, sourceLabel: folder.lastPathComponent, folderURL: folder)
         let overview = try #require(vm.overview)
 

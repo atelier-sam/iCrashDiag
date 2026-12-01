@@ -78,6 +78,15 @@ extension PhonePage where Screen == EmptyView {
     }
 }
 
+/// "1 restart" / "250 restarts". WHY not `^[…](inflect: true)`: the inflection engine left
+/// « redémarrage » singular (« 250 redémarrage », capture of 2026-12-01) while it plurals
+/// « erreur »; both forms are written out instead.
+enum RestartCount {
+    static func text(_ n: Int) -> Text {
+        n == 1 ? Text("1 restart", bundle: .module) : Text("\(n) restarts", bundle: .module)
+    }
+}
+
 /// The page's titles when no iPhone is plugged, also the logs browser's way back.
 enum PhoneHeader {
     /// The iPhone the logs come from, else the folder.
@@ -86,13 +95,26 @@ enum PhoneHeader {
         return Text("Synthesis", bundle: .module)
     }
 
-    /// "iOS 26.3.1, 1–10 April 2026. 276 faults analysed in 369 files."
+    /// "iOS 18.6.2, 29 November – 1 December 2026. 250 restarts and 71 errors, in 376 files."
+    /// WHY restarts and errors apart: « 321 faults » counted app errors as breakdowns.
     static func subtitle(_ overview: AnalysisOverview) -> Text {
         let meta = [overview.iosVersion.map { "iOS \($0)" }, overview.period.map { PeriodText.long($0) }]
             .compactMap { $0 }
             .joined(separator: ", ")
         let lead = meta.isEmpty ? Text(verbatim: "") : Text(verbatim: "\(meta). ")
-        return lead + Text("^[\(overview.faults) fault](inflect: true) analysed in ^[\(overview.filesRead) file](inflect: true).", bundle: .module)
+        let files = overview.filesRead
+        let counts: Text = switch (overview.reboots > 0, overview.errors > 0) {
+        case (true, true):
+            RestartCount.text(overview.reboots)
+                + Text(" and ^[\(overview.errors) error](inflect: true), in ^[\(files) file](inflect: true).", bundle: .module)
+        case (true, false):
+            RestartCount.text(overview.reboots) + Text(", in ^[\(files) file](inflect: true).", bundle: .module)
+        case (false, true):
+            Text("No restart, ^[\(overview.errors) error](inflect: true), in ^[\(files) file](inflect: true).", bundle: .module)
+        case (false, false):
+            Text("No restart and no error, in ^[\(files) file](inflect: true).", bundle: .module)
+        }
+        return lead + counts
     }
 }
 
@@ -161,33 +183,33 @@ private struct SynthesisDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PageMetrics.gap) {
-            // The cause on the left, how often on the right. Without a spread of faults over
-            // time (one day, no fault) the cause stands alone.
-            // WHY a bounded frequency panel beside a cause: at equal halves, a strip of three
-            // days left most of its panel empty (capture of 2026-11-23); the cause and its proof
-            // are the longer read.
-            let cause = CausePanel(report: report, overview: overview)
-            if showsFrequency {
-                HStack(alignment: .top, spacing: PageMetrics.gap) {
-                    let frequency = FrequencyPanel(timeline: overview.timeline,
-                                                   colour: overview.dominant?.severity.badgeColor ?? Color.inkFaint)
-                    if overview.dominant != nil {
-                        cause.frame(maxWidth: .infinity)
-                        frequency.frame(minWidth: 260, idealWidth: 330, maxWidth: 380)
-                    } else {
-                        frequency.frame(maxWidth: .infinity)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            } else if overview.dominant != nil {
-                cause.frame(maxWidth: 520, alignment: .leading)
-            }
-
+            // What to do on the left, how often on the right. WHY no "Cause" panel any more: the
+            // verdict above carries the part, its log line and its share of the faults; the
+            // panel said the part a second time (capture of 2026-12-01).
+            // WHY a bounded frequency panel: at equal halves, a strip of three days left most of
+            // its panel empty (capture of 2026-11-23).
+            let frequency = FrequencyPanel(timeline: overview.timeline,
+                                           colour: overview.dominant?.severity.badgeColor ?? Color.inkFaint,
+                                           countsRestarts: overview.reboots > 0)
             if let diagnosis = report.dominantDiagnosis {
-                WhatToDo(diagnosis: diagnosis)
+                if showsFrequency {
+                    HStack(alignment: .top, spacing: PageMetrics.gap) {
+                        WhatToDo(diagnosis: diagnosis).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        frequency.frame(minWidth: 260, idealWidth: 300, maxWidth: 340)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    WhatToDo(diagnosis: diagnosis)
+                }
+            } else if showsFrequency {
+                frequency.frame(maxWidth: .infinity)
             }
 
-            let others = Array(overview.significantCauses.dropFirst())
+            // A second recurring hardware cause of restarts is a second fault: it stays in sight.
+            let others = overview.shownRestartCauses.filter {
+                $0.patternID != overview.dominant?.patternID && $0.pointsAtHardware
+                    && $0.count >= AnalysisOverview.recurringHardwareThreshold
+            }
             if !others.isEmpty {
                 Panel(title: Text("Also check", bundle: .module), systemImage: "exclamationmark.triangle",
                       tint: Theme.hardware.color) {
@@ -211,10 +233,9 @@ private struct SynthesisDetails: View {
     /// One quiet line: what was left out of the page, and the way to it.
     private var footer: some View {
         HStack(alignment: .center, spacing: 12) {
-            if overview.dominant != nil, overview.minorFaults > 0 {
-                // WHY no "isolated or minor": the inflection engine gave up on the "or" and
-                // wrote « 46 panne isolée ou mineure » (capture of 2026-11-23).
-                Text("And ^[\(overview.minorFaults) minor fault](inflect: true), in the logs.", bundle: .module)
+            if overview.reboots > 0, overview.errors > 0 {
+                // The errors are not hidden, only not headlined: the rail folds them one click away.
+                Text("And ^[\(overview.errors) error](inflect: true) without restart, in the logs.", bundle: .module)
                     .font(.system(size: 12.5))
                     .foregroundStyle(Color.inkFaint)
                     .fixedSize(horizontal: false, vertical: true)
@@ -240,27 +261,67 @@ private struct VerdictPanel: View {
 
     private var level: VerdictLevel { report.overallVerdict.level }
 
+    /// The diagnosis behind the verdict's part, when the verdict names one.
+    private var named: (cause: AnalysisOverview.Cause, diagnosis: Diagnosis)? {
+        guard let dominant = overview.dominant, dominant.pointsAtHardware,
+              let diagnosis = report.dominantDiagnosis, diagnosis.patternID == dominant.patternID else { return nil }
+        return (dominant, diagnosis)
+    }
+
+    /// One sentence, read top to bottom: the part, what in the log says so and how sure that is,
+    /// how many faults it explains, how to confirm it at the bench, the way to its logs.
+    /// WHY the part as the title and not the level: the level is already the header's chip, and
+    /// « Panne matérielle » twice then the part four times was the page Sam called « un bordel ».
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 16) {
                 IconTile(systemName: level.icon, color: level.color, size: 42)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(level.title, bundle: .module)
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(Color.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    if let answer {
-                        answer
-                            .font(.system(size: 14.5))
+                VStack(alignment: .leading, spacing: 6) {
+                    if let named {
+                        Text(verbatim: named.cause.component)
+                            .font(.system(size: 21, weight: .semibold))
                             .foregroundStyle(Color.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
+                            .accessibilityAddTraits(.isHeader)
+                        if named.diagnosis.method != .reference,
+                           let proof = CauseProof.strongestEvidence(overview.evidence) {
+                            CauseProof.proofText(proof, of: named.cause.count)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(Color.ink)
+                                .lineLimit(4)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        VerdictProof(diagnosis: named.diagnosis)
+                        share(of: named.cause)
+                            .font(.system(size: 12.5))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.inkSoft)
+                        if let bench = named.diagnosis.testProcedure.first {
+                            (Text("At the bench: ", bundle: .module).bold() + Text(verbatim: bench))
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(Color.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 4)
+                        }
+                    } else {
+                        Text(level.title, bundle: .module)
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(Color.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        if let answer {
+                            answer
+                                .font(.system(size: 14.5))
+                                .foregroundStyle(Color.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                        Text(level.advice, bundle: .module)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.inkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
                     }
-                    Text(level.advice, bundle: .module)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
                     openLogs
                         .padding(.top, 8)
                 }
@@ -269,6 +330,20 @@ private struct VerdictPanel: View {
             ribbon
         }
         .surface(padding: 22)
+    }
+
+    /// "In each of the 250 restarts." / "In 240 of the 250 restarts." — counted over the
+    /// restarts when the iPhone restarted, over the errors when it never did.
+    private func share(of cause: AnalysisOverview.Cause) -> Text {
+        if overview.reboots > 0, let restarts = overview.restartCauses.first(where: { $0.patternID == cause.patternID })?.count {
+            if overview.reboots == 1 { return Text("In the only restart.", bundle: .module) }
+            // Two or more restarts here: the plural is written out (see `RestartCount`).
+            return restarts >= overview.reboots
+                ? Text("In each of the \(overview.reboots) restarts.", bundle: .module)
+                : Text("In \(restarts) of the \(overview.reboots) restarts.", bundle: .module)
+        }
+        let errors = overview.errorCauses.first(where: { $0.patternID == cause.patternID })?.count ?? cause.count
+        return Text("In \(errors) of the ^[\(max(overview.errors, errors)) error](inflect: true).", bundle: .module)
     }
 
     /// The logs of the dominant cause, else every log; nothing when there is none to read.
@@ -302,90 +377,39 @@ private struct VerdictPanel: View {
         return nil
     }
 
-    /// Faults, restarts, days, confidence; and on the right, when the last fault happened (is
-    /// it still going on?).
+    /// Restarts (else faults) and days; on the right, when the last fault happened (is it still
+    /// going on?). WHY no confidence figure: it was a percentage written by hand in the base,
+    /// shown as 95 % here and 90 % on a log for the same part; the certainty of the table line
+    /// (documented, single source, disputed) says it once, in the proof above.
     private var ribbon: some View {
         Ribbon {
-            RibbonFigure(value: overview.faults.formatted(), label: Text("Faults", bundle: .module))
-            RibbonRule()
-            RibbonFigure(value: overview.reboots.formatted(), label: Text("Restarts", bundle: .module))
+            if overview.reboots > 0 {
+                RibbonFigure(value: overview.reboots.formatted(), label: Text("Restarts", bundle: .module))
+            } else {
+                RibbonFigure(value: overview.faults.formatted(), label: Text("Faults", bundle: .module))
+            }
             let days = overview.periodDays()
             if days > 0 {
                 RibbonRule()
                 RibbonFigure(value: days.formatted(), label: Text("Days", bundle: .module))
             }
-            if level != .clear {
-                RibbonRule()
-                RibbonFigure(value: "\(report.overallVerdict.confidence)", unit: Text(verbatim: "%"),
-                             label: Text("Confidence", bundle: .module))
-            }
         } side: {
             if let last = overview.period?.end {
                 RibbonRemark(
-                    label: overview.faults > 0 ? Text("Last fault", bundle: .module) : Text("Last log", bundle: .module),
+                    label: overview.reboots > 0 ? Text("Last restart", bundle: .module)
+                        : overview.faults > 0 ? Text("Last error", bundle: .module) : Text("Last log", bundle: .module),
                     text: Text(last, format: .dateTime.day().month(.wide).year().hour().minute()))
             }
         }
     }
 }
 
-// MARK: - The cause
+// MARK: - The cause's proof (keyword readings)
 
-/// The dominant cause: its name, its proof, the share of faults it explains. Only built when
-/// there is a dominant cause. WHY no button here: the verdict above carries the way to its
-/// logs; two "Open 12 logs" a few lines apart read as two different things.
-private struct CausePanel: View {
-    let report: AnalysisReport
-    let overview: AnalysisOverview
-
-    var body: some View {
-        if let dominant = overview.dominant {
-            Panel(title: Text("Cause", bundle: .module), systemImage: "scope",
-                  tint: dominant.severity.badgeColor) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: dominant.shortTitle)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .help(dominant.title)
-                    if let proof = Self.strongestEvidence(overview.evidence) {
-                        proofText(proof, of: dominant.count)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(Color.inkSoft)
-                            .lineLimit(4)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 6)
-                    }
-                    Spacer(minLength: 16)
-                    share(dominant.count, colour: dominant.severity.badgeColor)
-                }
-                .frame(maxHeight: .infinity, alignment: .topLeading)
-            }
-        }
-    }
-
-    /// "Explains 237 of the 276 faults" over a thin bar.
-    private func share(_ count: Int, colour: Color) -> some View {
-        let total = max(overview.faults, 1)
-        let fraction = min(1, Double(count) / Double(total))
-        return VStack(alignment: .leading, spacing: 7) {
-            Text("Explains \(count) of the ^[\(overview.faults) fault](inflect: true)", bundle: .module)
-                .font(.system(size: 12, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(Color.inkSoft)
-            Capsule()
-                .fill(Color.well)
-                .frame(height: 4)
-                .overlay(alignment: .leading) {
-                    GeometryReader { proxy in
-                        Capsule().fill(colour).frame(width: max(4, proxy.size.width * fraction))
-                    }
-                }
-                .accessibilityHidden(true)
-        }
-    }
-
+/// What a keyword reading rests on, said in a sentence ("Sensor **TG0B** missing in 3 of the 4
+/// logs"). A decoded part shows its table line instead (`VerdictProof`). It used to fill a
+/// "Cause" panel under the verdict, which said the part a second time.
+enum CauseProof {
     /// A missing sensor or a silent service names the part; a panic line only describes.
     static func strongestEvidence(_ evidence: [AnalysisOverview.Evidence]) -> AnalysisOverview.Evidence? {
         evidence.first { $0.kind == .missingSensor }
@@ -396,7 +420,7 @@ private struct CausePanel: View {
     /// "Sensor **TG0B** missing in 3 of the 4 logs". WHY two halves: with one log the sentence
     /// read « … dans 1 des 1 journal »; the place now says « dans son journal » or « dans chacun
     /// de ses journaux » when the proof is in all of them.
-    private func proofText(_ e: AnalysisOverview.Evidence, of total: Int) -> Text {
+    static func proofText(_ e: AnalysisOverview.Evidence, of total: Int) -> Text {
         let what: Text = switch e.kind {
         case .missingSensor: Text("Sensor **\(e.text)** missing", bundle: .module)
         case .silentService: Text("**\(e.text)** silent", bundle: .module)
@@ -428,8 +452,7 @@ private struct WhatToDo: View {
         Panel(title: Text("What to do", bundle: .module), systemImage: "wrench.and.screwdriver") {
             if readable {
               VStack(alignment: .leading, spacing: 14) {
-                // What the verdict rests on, before what to do about it.
-                VerdictProof(diagnosis: diagnosis)
+                // (What the verdict rests on is in the verdict itself, above.)
                 // Read left to right: what is likely, what to do, how to verify.
                 // idealWidth: ViewThatFits compares IDEAL widths, and a step's unwrapped line is
                 // 400 pt — without it three columns never "fit", even in a wide window.
@@ -475,7 +498,7 @@ private struct WhatToDo: View {
     private var probabilities: some View {
         if !diagnosis.probabilities.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                BlockTitle(Text("Likely causes", bundle: .module))
+                BlockTitle(Text("Possible causes", bundle: .module))
                 ProbabilityList(probabilities: diagnosis.probabilities, severity: diagnosis.severity)
             }
         }
@@ -491,12 +514,17 @@ private struct WhatToDo: View {
         }
     }
 
+    /// A decoded part's checks confirm it at the bench, and the verdict already shows the first:
+    /// the others follow here. A keyword reading's checks stay what they were, after the repair.
     @ViewBuilder
     private var checks: some View {
-        if !diagnosis.testProcedure.isEmpty {
+        let decoded = diagnosis.method == .reference
+        let steps = decoded ? Array(diagnosis.testProcedure.dropFirst()) : diagnosis.testProcedure
+        if !steps.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                BlockTitle(Text("Check after repair", bundle: .module))
-                StepList(steps: diagnosis.testProcedure, numbered: false)
+                BlockTitle(decoded ? Text("Also at the bench", bundle: .module)
+                                   : Text("Check after repair", bundle: .module))
+                StepList(steps: steps, numbered: false)
             }
         }
     }
@@ -510,6 +538,9 @@ private struct WhatToDo: View {
 private struct FrequencyPanel: View {
     let timeline: FaultTimeline
     let colour: Color
+    /// The timeline counts restarts (`AnalysisOverview.make` draws them when there are some),
+    /// else errors: the title and the peak say which.
+    var countsRestarts = true
 
     /// Widest cell and gap: a short period does not stretch into a few huge blocks.
     private static let cell: CGFloat = 22
@@ -579,10 +610,13 @@ private struct FrequencyPanel: View {
     }
 
     private var title: Text {
-        switch timeline.unit {
-        case .day: Text("Faults per day", bundle: .module)
-        case .week: Text("Faults per week", bundle: .module)
-        case .month: Text("Faults per month", bundle: .module)
+        switch (timeline.unit, countsRestarts) {
+        case (.day, true): Text("Restarts per day", bundle: .module)
+        case (.week, true): Text("Restarts per week", bundle: .module)
+        case (.month, true): Text("Restarts per month", bundle: .module)
+        case (.day, false): Text("Errors per day", bundle: .module)
+        case (.week, false): Text("Errors per week", bundle: .module)
+        case (.month, false): Text("Errors per month", bundle: .module)
         }
     }
 
@@ -599,9 +633,12 @@ private struct FrequencyPanel: View {
             ? .dateTime.month(.wide).year()
             : .dateTime.day().month(.wide))
         // NSLocalizedString: the key is taken verbatim (a String(localized:) literal escapes "%").
-        let format = timeline.unit == .day
-            ? NSLocalizedString("Peak: %lld faults on %@", bundle: .main, comment: "Chart peak, per day")
-            : NSLocalizedString("Peak: %lld faults, from %@", bundle: .main, comment: "Chart peak, per week or month")
+        let format = switch (timeline.unit == .day, countsRestarts) {
+        case (true, true): NSLocalizedString("Peak: %lld restarts on %@", bundle: .main, comment: "Chart peak, per day")
+        case (false, true): NSLocalizedString("Peak: %lld restarts, from %@", bundle: .main, comment: "Chart peak, per week or month")
+        case (true, false): NSLocalizedString("Peak: %lld errors on %@", bundle: .main, comment: "Chart peak, per day")
+        case (false, false): NSLocalizedString("Peak: %lld errors, from %@", bundle: .main, comment: "Chart peak, per week or month")
+        }
         return String(format: format, peak.total, date)
     }
 }

@@ -15,6 +15,8 @@ struct SidebarView: View {
     @Environment(AppViewModel.self) private var viewModel
     @Environment(\.openSettings) private var openSettings
     @State private var showsMinorCauses = false
+    @State private var showsOutside = false
+    @State private var showsErrors = false
     /// The rail takes the arrow keys once one of its rows is clicked, as the system list did.
     @FocusState private var hasKeyboardFocus: Bool
 
@@ -30,12 +32,20 @@ struct SidebarView: View {
                 .background(WindowDragArea())
 
             ScrollView {
+                // The phones: the plugged iPhone, the open one (unfolded under its card), then the
+                // others of the history, each one click away. WHY this shape: every analysis used
+                // to take the whole rail, and going back to another phone meant finding it in a
+                // short history at the bottom (Sam, 2026-12-01).
                 VStack(alignment: .leading, spacing: 22) {
-                    deviceSection
-                    if let overview = viewModel.overview {
-                        analysisSection(overview)
-                        causesSection(overview)
-                        outsideSection(overview)
+                    VStack(alignment: .leading, spacing: 8) {
+                        deviceSection
+                        if let overview = viewModel.overview {
+                            if !viewModel.analysisIsOfPluggedDevice {
+                                sessionCard(overview)
+                            }
+                            analysisRows(overview)
+                                .padding(.leading, 12)
+                        }
                     }
                     historySection
                 }
@@ -59,11 +69,16 @@ struct SidebarView: View {
         // A folded cause opened from elsewhere (the logs list, a search) unfolds its group, so
         // the selected row is never hidden.
         .onChange(of: viewModel.scope, initial: true) { _, scope in
+            guard let overview = viewModel.overview else { return }
             switch scope {
             case .unexplained:
+                if overview.unexplainedRestarts > 0 { showsMinorCauses = true } else { showsErrors = true }
+            case .cause(let id) where overview.foldedRestartCauses.contains(where: { $0.patternID == id }):
                 showsMinorCauses = true
-            case .cause(let id) where viewModel.overview?.minorCauses.contains(where: { $0.patternID == id }) == true:
-                showsMinorCauses = true
+            case .cause(let id) where overview.errorCauses.contains(where: { $0.patternID == id }):
+                showsErrors = true
+            case .otherLogs, .telemetry:
+                showsOutside = true
             default:
                 break
             }
@@ -132,26 +147,46 @@ struct SidebarView: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
-        } else {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "cable.connector")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.inkFaint)
-                    .frame(width: 18)
-                Group {
-                    if viewModel.usbAvailable {
-                        Text("Plug in an iPhone to read it.", bundle: .module)
-                    } else {
-                        Text("USB tools are missing from this copy of the app: reinstall iCrashDiag.", bundle: .module)
-                    }
-                }
+        } else if !viewModel.usbAvailable {
+            // WHY only this error and no "Plug in an iPhone" hint: an icon and a line of text in
+            // the rail read as a row nobody could click (Sam, 01/12: « plein de choses qui ne
+            // sont pas cliquables »); the welcome page already says how to plug one in.
+            Text("USB tools are missing from this copy of the app: reinstall iCrashDiag.", bundle: .module)
                 .font(.system(size: 12))
-                .foregroundStyle(Color.inkFaint)
+                .foregroundStyle(Theme.hardware.color)
                 .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+                .padding(.horizontal, 10)
         }
+    }
+
+    /// The folder's own card, like the plugged iPhone's: the device and the dates its logs cover,
+    /// never the folder's internal name ("53E56ABE-…"). It opens the synthesis.
+    private func sessionCard(_ overview: AnalysisOverview) -> some View {
+        let isSelected = isSelected(.synthesis)
+        return Button {
+            viewModel.show(.synthesis)
+            hasKeyboardFocus = true
+        } label: {
+            RailCard(icon: "iphone.gen3",
+                     title: overview.primaryDevice ?? viewModel.sourceLabel ?? uiString("Analysis"),
+                     subtitle: Self.sessionSubtitle(overview),
+                     isSelected: isSelected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// "29 Nov – 1 Dec, 250 restarts": what the logs cover, in the rail's width.
+    static func sessionSubtitle(_ overview: AnalysisOverview) -> Text {
+        let count: Text = if overview.reboots > 0 {
+            RestartCount.text(overview.reboots)
+        } else if overview.errors > 0 {
+            Text("^[\(overview.errors) error](inflect: true)", bundle: .module)
+        } else {
+            Text("No fault", bundle: .module)
+        }
+        guard let period = overview.period else { return count }
+        return Text(verbatim: PeriodText.short(from: period.start, to: period.end) + ", ") + count
     }
 
     // MARK: - Scopes
@@ -172,7 +207,8 @@ struct SidebarView: View {
     /// ↑ / ↓ move the selection along the rows as they are drawn (`railScopes`).
     private func step(by delta: Int) -> KeyPress.Result {
         guard let overview = viewModel.overview else { return .ignored }
-        let scopes = overview.railScopes(showsMinorCauses: showsMinorCauses)
+        let scopes = overview.railScopes(showsMinorCauses: showsMinorCauses, showsErrors: showsErrors,
+                                         showsOutside: showsOutside)
         guard !scopes.isEmpty else { return .ignored }
         let current = viewModel.page == .analysis ? scopes.firstIndex(of: viewModel.scope) : nil
         let next = current.map { min(max($0 + delta, 0), scopes.count - 1) } ?? 0
@@ -180,49 +216,67 @@ struct SidebarView: View {
         return .handled
     }
 
-    /// The logs of the plugged iPhone sit under its card, which is their synthesis: no second
-    /// "Synthesis" row. A folder's logs keep their own heading and synthesis.
-    private func analysisSection(_ overview: AnalysisOverview) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if viewModel.analysisIsOfPluggedDevice {
-                RailSectionLabel(text: Text("Its logs", bundle: .module))
-            } else {
-                RailSectionLabel(text: Text(verbatim: viewModel.sourceLabel ?? uiString("Analysis")))
-                row(.synthesis, title: Text("Synthesis", bundle: .module), icon: "square.text.square", count: nil)
-            }
+    /// What the open phone's logs hold, under its card (the card is the synthesis): all its
+    /// logs, its restarts, then its errors and the logs outside the verdict, folded.
+    private func analysisRows(_ overview: AnalysisOverview) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
             row(.allLogs, title: Text("All logs", bundle: .module), icon: "list.bullet",
                 count: overview.faults + overview.otherLogs)
+            restartSection(overview)
+            errorSection(overview)
+            outsideSection(overview)
         }
     }
 
+    /// The restarts: the faults the customer lives. Their main causes in plain sight, the rest
+    /// folded under "Other causes". WHY restarts and not every fault: « 321 pannes » for 250
+    /// restarts and 71 app errors read as a ravaged phone (Sam, 2026-12-01).
     @ViewBuilder
-    private func causesSection(_ overview: AnalysisOverview) -> some View {
-        if overview.faults > 0 {
+    private func restartSection(_ overview: AnalysisOverview) -> some View {
+        if overview.reboots > 0 {
             VStack(alignment: .leading, spacing: 2) {
-                RailSectionLabel(text: Text("Causes of the ^[\(overview.faults) fault](inflect: true)", bundle: .module))
-                // The fault (and a second recurring hardware fault) in plain sight; the isolated
-                // and minor causes folded under "Other causes", as on the synthesis
-                // (`AnalysisOverview.significantCauses`). Without a dominant cause nothing is
-                // singled out, so nothing is folded.
-                if overview.dominant == nil {
-                    ForEach(overview.causes) { cause in causeRow(cause) }
-                    unexplainedRow(overview)
-                } else {
-                    ForEach(overview.significantCauses) { cause in causeRow(cause) }
-                    if overview.minorFaults > 0 {
-                        RailDisclosure(title: Text("Other causes", bundle: .module),
-                                       count: overview.minorFaults,
-                                       isExpanded: $showsMinorCauses)
-                        if showsMinorCauses {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(overview.minorCauses) { cause in causeRow(cause) }
-                                unexplainedRow(overview)
-                            }
-                            .padding(.leading, 12)
+                RailSectionLabel(text: RestartCount.text(overview.reboots))
+                ForEach(overview.shownRestartCauses) { cause in causeRow(cause) }
+                if overview.foldedRestarts > 0 {
+                    RailDisclosure(title: Text("Other causes", bundle: .module),
+                                   count: overview.foldedRestarts,
+                                   isExpanded: $showsMinorCauses)
+                    if showsMinorCauses {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(overview.foldedRestartCauses) { cause in causeRow(cause) }
+                            if overview.unexplainedRestarts > 0 { unexplainedRow(overview) }
                         }
+                        .padding(.leading, 12)
                     }
                 }
             }
+        }
+    }
+
+    /// The errors that did not restart the iPhone: folded, still one click away. With no
+    /// restart at all they are the whole story, so they show under a label of their own.
+    @ViewBuilder
+    private func errorSection(_ overview: AnalysisOverview) -> some View {
+        if overview.errors > 0 {
+            VStack(alignment: .leading, spacing: 2) {
+                if overview.reboots == 0 {
+                    RailSectionLabel(text: Text("^[\(overview.errors) error](inflect: true), no restart", bundle: .module))
+                    errorRows(overview)
+                } else {
+                    RailDisclosure(title: Text("Errors without restart", bundle: .module),
+                                   count: overview.errors, isExpanded: $showsErrors)
+                    if showsErrors {
+                        errorRows(overview).padding(.leading, 12)
+                    }
+                }
+            }
+        }
+    }
+
+    private func errorRows(_ overview: AnalysisOverview) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(overview.errorCauses) { cause in causeRow(cause) }
+            if overview.unexplainedRestarts == 0 { unexplainedRow(overview) }
         }
     }
 
@@ -231,6 +285,8 @@ struct SidebarView: View {
             count: cause.count, help: Text(verbatim: cause.title))
     }
 
+    /// Every unexplained log is one list (`.unexplained`): its row sits with the restarts when
+    /// some restart is unexplained, else with the errors, never twice.
     @ViewBuilder
     private func unexplainedRow(_ overview: AnalysisOverview) -> some View {
         if overview.unexplainedFaults > 0 {
@@ -243,7 +299,21 @@ struct SidebarView: View {
     private func outsideSection(_ overview: AnalysisOverview) -> some View {
         if overview.otherLogs + overview.telemetry > 0 {
             VStack(alignment: .leading, spacing: 2) {
-                RailSectionLabel(text: Text("Outside the verdict", bundle: .module))
+                // Folded: logs the verdict does not judge are noise until asked for.
+                RailDisclosure(title: Text("Outside the verdict", bundle: .module),
+                               count: overview.otherLogs + overview.telemetry,
+                               isExpanded: $showsOutside)
+                if showsOutside {
+                    outsideRows(overview)
+                        .padding(.leading, 12)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func outsideRows(_ overview: AnalysisOverview) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
                 if overview.otherLogs > 0 {
                     row(.otherLogs, title: Text("Other logs", bundle: .module), icon: "doc.text",
                         count: overview.otherLogs,
@@ -254,16 +324,18 @@ struct SidebarView: View {
                         count: overview.telemetry,
                         help: Text("Usage statistics iOS collects for Apple: set aside from the verdict.", bundle: .module))
                 }
-            }
         }
     }
 
+    /// The other phones of the history (the open one is unfolded above, not repeated here).
     @ViewBuilder
     private var historySection: some View {
-        if !viewModel.sessionHistory.isEmpty {
+        let others = viewModel.sessionHistory.filter { $0.id != viewModel.currentSessionID }
+        if !others.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
-                RailSectionLabel(text: Text("History", bundle: .module))
-                ForEach(viewModel.sessionHistory.prefix(viewModel.overview == nil ? 12 : 5)) { session in
+                RailSectionLabel(text: viewModel.overview == nil && viewModel.deviceReport == nil
+                                 ? Text("Phones", bundle: .module) : Text("Other phones", bundle: .module))
+                ForEach(others.prefix(15)) { session in
                     SessionHistoryRow(session: session) {
                         Task { await viewModel.loadSession(session) }
                     } onLocate: { url in
@@ -278,33 +350,11 @@ struct SidebarView: View {
 
     // MARK: - Footer
 
-    /// The rail foot: a bordered card for the licence when logs are held back, then Settings as
-    /// a row of its own with its shortcut.
+    /// The rail foot: Settings with its shortcut, then the licence. WHY no "Free version" card
+    /// any more: the logs list already says which logs are held back and how to open them; a
+    /// second invitation on the same screen was one more thing to read.
     private var footer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !viewModel.licenseService.isPro, viewModel.lockedCount > 0, let overview = viewModel.overview {
-                let total = overview.faults + overview.otherLogs
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Free version", bundle: .module)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(Color.ink)
-                    Text("\(total - viewModel.lockedCount) of \(total) logs open.", bundle: .module)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button {
-                        viewModel.showLicenseGate = true
-                    } label: {
-                        Text("Go Pro", bundle: .module)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(Color.accent)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 4)
-                }
-                .surface(padding: 12, radius: 10)
-                .padding(.bottom, 4)
-            }
             RailRow(title: Text("Settings", bundle: .module), icon: "gearshape",
                     shortcut: "⌘,", isSelected: false,
                     help: Text("Open Settings (⌘,)", bundle: .module)) {
@@ -317,8 +367,7 @@ struct SidebarView: View {
         .padding(.bottom, 12)
     }
 
-    /// "Pro" once licensed, else the way to the licence (the card above says it when logs are
-    /// held back).
+    /// "Pro" once licensed, else the way to the licence.
     @ViewBuilder
     private var licenceRow: some View {
         if viewModel.licenseService.isPro {
@@ -326,7 +375,7 @@ struct SidebarView: View {
                     isSelected: false, help: Text("Licence", bundle: .module)) {
                 viewModel.showLicenseGate = true
             }
-        } else if viewModel.lockedCount == 0 || viewModel.overview == nil {
+        } else {
             RailRow(title: Text("Free version", bundle: .module), icon: "seal",
                     isSelected: false, help: Text("Go Pro", bundle: .module)) {
                 viewModel.showLicenseGate = true
@@ -339,22 +388,24 @@ extension AnalysisOverview {
     /// The scopes of the rail, top to bottom, as `SidebarView` draws them: what ↑ / ↓ walk.
     /// A folded group's rows are skipped, as they are hidden. Kept beside the view it mirrors;
     /// `SidebarNavigationTests` pins the order.
-    func railScopes(showsMinorCauses: Bool) -> [AnalysisScope] {
+    func railScopes(showsMinorCauses: Bool, showsErrors: Bool = false, showsOutside: Bool = false) -> [AnalysisScope] {
         var scopes: [AnalysisScope] = [.synthesis, .allLogs]
-        if faults > 0 {
-            if dominant == nil {
-                scopes += causes.map { .cause($0.patternID) }
-                if unexplainedFaults > 0 { scopes.append(.unexplained) }
-            } else {
-                scopes += significantCauses.map { .cause($0.patternID) }
-                if minorFaults > 0, showsMinorCauses {
-                    scopes += minorCauses.map { .cause($0.patternID) }
-                    if unexplainedFaults > 0 { scopes.append(.unexplained) }
-                }
+        if reboots > 0 {
+            scopes += shownRestartCauses.map { .cause($0.patternID) }
+            if foldedRestarts > 0, showsMinorCauses {
+                scopes += foldedRestartCauses.map { .cause($0.patternID) }
+                if unexplainedRestarts > 0, unexplainedFaults > 0 { scopes.append(.unexplained) }
             }
         }
-        if otherLogs > 0 { scopes.append(.otherLogs) }
-        if telemetry > 0 { scopes.append(.telemetry) }
+        // With no restart the errors are the whole story: drawn unfolded.
+        if errors > 0, showsErrors || reboots == 0 {
+            scopes += errorCauses.map { .cause($0.patternID) }
+            if unexplainedRestarts == 0, unexplainedFaults > 0 { scopes.append(.unexplained) }
+        }
+        if showsOutside {
+            if otherLogs > 0 { scopes.append(.otherLogs) }
+            if telemetry > 0 { scopes.append(.telemetry) }
+        }
         return scopes
     }
 }
@@ -407,8 +458,11 @@ struct RailRow: View {
                 title
                     .font(.system(size: 13, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? Color.ink : Color.inkSoft)
-                    .lineLimit(1)
+                    // Two lines: a part's name (« Bobine de recharge sans fil (vitre arrière) »)
+                    // cut to « Wireless charge coi… » said nothing.
+                    .lineLimit(3)
                     .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if let count {
                     Text(count, format: .number)
@@ -498,33 +552,62 @@ private struct RailDisclosure: View {
 private struct DeviceRailCard: View {
     let device: DeviceReport
     let isSelected: Bool
-    @State private var isHovered = false
 
-    /// A bordered card like the page's panels: the name, the state under it, the moss dot
-    /// while the Mac is trusted.
+    /// The name, the state under it, the moss dot while the Mac is trusted.
     var body: some View {
-        HStack(spacing: 11) {
-            Image(systemName: "iphone.gen3")
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(isSelected ? Color.accent : Color.inkSoft)
-                .frame(width: 32, height: 32)
-                .background(Color.page, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: device.name ?? device.modelName ?? "iPhone")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.ink)
-                    .lineLimit(1)
-                status
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.inkSoft)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 2)
+        RailCard(icon: "iphone.gen3", title: device.name ?? device.modelName ?? "iPhone",
+                 subtitle: status, isSelected: isSelected) {
             Circle()
                 .fill(device.pairing == .paired ? Theme.healthy.color : Color.inkFaint)
                 .frame(width: 6, height: 6)
                 .shadow(color: device.pairing == .paired ? Theme.healthy.color : .clear, radius: 3)
                 .accessibilityLabel(Text("Connected", bundle: .module))
+        }
+    }
+
+    /// "iPhone 15, iOS 26.3.1" once read; until then what the technician has to do.
+    private var status: Text {
+        switch device.pairing {
+        case .paired, .checking:
+            let line = [device.modelName, device.osVersion.map { "iOS \($0)" }].compactMap { $0 }.joined(separator: ", ")
+            return line.isEmpty ? Text("Reading…", bundle: .module) : Text(verbatim: line)
+        case .needsTrust: return Text("Waiting for Trust", bundle: .module)
+        case .locked: return Text("iPhone locked", bundle: .module)
+        case .failed: return Text("Does not answer", bundle: .module)
+        }
+    }
+}
+
+/// A card at the head of the rail (the plugged iPhone, an opened folder): bordered like the
+/// page's panels, an icon tile, a title and a line under it. It is the synthesis' own row.
+private struct RailCard<Trailing: View>: View {
+    let icon: String
+    let title: String
+    let subtitle: Text
+    let isSelected: Bool
+    @ViewBuilder var trailing: () -> Trailing
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(isSelected ? Color.accent : Color.inkSoft)
+                .frame(width: 32, height: 32)
+                .background(Color.page, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.ink)
+                    .lineLimit(1)
+                subtitle
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.inkSoft)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 2)
+            trailing()
         }
         .padding(10)
         .background {
@@ -541,17 +624,11 @@ private struct DeviceRailCard: View {
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
     }
+}
 
-    /// "iPhone 15, iOS 26.3.1" once read; until then what the technician has to do.
-    private var status: Text {
-        switch device.pairing {
-        case .paired, .checking:
-            let line = [device.modelName, device.osVersion.map { "iOS \($0)" }].compactMap { $0 }.joined(separator: ", ")
-            return line.isEmpty ? Text("Reading…", bundle: .module) : Text(verbatim: line)
-        case .needsTrust: return Text("Waiting for Trust", bundle: .module)
-        case .locked: return Text("iPhone locked", bundle: .module)
-        case .failed: return Text("Does not answer", bundle: .module)
-        }
+extension RailCard where Trailing == EmptyView {
+    init(icon: String, title: String, subtitle: Text, isSelected: Bool) {
+        self.init(icon: icon, title: title, subtitle: subtitle, isSelected: isSelected) { EmptyView() }
     }
 }
 
@@ -569,38 +646,32 @@ private struct SessionHistoryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Button(action: onTap) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(session.sourceLabel)
+                // A phone: its name (never the folder's internal name when the device is known),
+                // its model, when it was read. WHY no severity dots: three coloured numbers per
+                // row looked like controls and said nothing a technician could act on.
+                HStack(spacing: 10) {
+                    Image(systemName: "iphone.gen3")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Color.inkSoft)
+                        .frame(width: 16)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: session.deviceName ?? session.deviceModel ?? session.sourceLabel)
                             .font(.system(size: 12.5))
                             .foregroundStyle(Color.ink)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Spacer(minLength: 6)
-                        // "il y a 41 min", "à l'instant" — the abbreviated style wrote "-41 min", "+0 s".
-                        Text(session.date, format: .relative(presentation: .named, unitsStyle: .abbreviated))
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.inkFaint)
-                            .lineLimit(1)
-                    }
-                    // The same dots as the causes: one severity, one colour, everywhere.
-                    HStack(spacing: 10) {
-                        if session.severityCounts.isEmpty {
-                            Text(session.severitySummary)
-                        }
-                        ForEach(session.severityCounts, id: \.severity) { item in
-                            HStack(spacing: 4) {
-                                SeverityDot(severity: item.severity, size: 6)
-                                Text(item.count, format: .number).monospacedDigit()
+                        HStack(spacing: 4) {
+                            if session.deviceName != nil, let model = session.deviceModel {
+                                Text(verbatim: model + ",")
                             }
+                            // "il y a 41 min", "à l'instant" — the abbreviated style wrote "-41 min", "+0 s".
+                            Text(session.date, format: .relative(presentation: .named, unitsStyle: .abbreviated))
                         }
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.inkFaint)
+                        .lineLimit(1)
                     }
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.inkSoft)
-                    .lineLimit(1)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(session.severitySummary))
-                    .help(Text(session.severitySummary))
+                    Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)

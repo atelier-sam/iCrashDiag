@@ -40,7 +40,7 @@ struct CrashDetailView: View {
 
                 if let diagnosis = crash.diagnosis {
                     if !diagnosis.probabilities.isEmpty {
-                        DetailSection(title: Text("Likely causes", bundle: .module), systemImage: "chart.bar") {
+                        DetailSection(title: Text("Possible causes", bundle: .module), systemImage: "list.bullet") {
                             ProbabilityList(probabilities: diagnosis.probabilities, severity: diagnosis.severity)
                         }
                     }
@@ -232,10 +232,13 @@ struct CrashDetailView: View {
 
         if let diag = crash.diagnosis {
             md += "## Diagnosis\n"
-            md += "**\(diag.title)** — \(diag.confidencePercent)% confidence\n"
-            md += "Component: \(diag.component)\n\n"
+            // No percentages: they were hand-written, never measured (2026-12-01).
+            md += "**\(diag.title)**\n"
+            md += "Component: \(diag.component)\n"
+            if let evidence = diag.evidence, !evidence.isEmpty { md += "Evidence: \(evidence.joined(separator: "; "))\n" }
+            md += "\n"
             for p in diag.probabilities {
-                md += "- \(p.percent)% — \(p.cause)\n"
+                md += "- \(p.cause)\n"
             }
             md += "\n### Repair\n"
             for (i, s) in diag.numberedSteps.enumerated() { md += "\(i + 1). \(s)\n" }
@@ -271,26 +274,26 @@ private struct CauseBox: View {
                     .lineSpacing(1)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                if diagnosis.pointsAtHardware {
+                // A decoded part IS the title: « Pièce à contrôler : <the same part> » under it
+                // said it twice (capture of 2026-12-01).
+                if diagnosis.pointsAtHardware, diagnosis.component != diagnosis.title {
                     Text("Part to check: **\(diagnosis.component)**", bundle: .module)
                         .font(.system(size: 13))
                         .foregroundStyle(Color.inkSoft)
                 }
-                // What the reader weighs the cause with, in one quiet line.
-                HStack(spacing: 6) {
-                    Text("confidence \(diagnosis.confidencePercent) %", bundle: .module)
-                    if restarted {
-                        Text(verbatim: "·")
-                        Text("the iPhone restarted", bundle: .module)
+                // WHY no "confidence 90 %": a percentage written by hand in the base, which said
+                // 95 % for a wrong part (Sam, 2026-12-01: « ce taux de confiance est totalement
+                // mauvais »). What the verdict rests on is `VerdictProof`, below.
+                if restarted || !isFault {
+                    HStack(spacing: 6) {
+                        if restarted { Text("the iPhone restarted", bundle: .module) }
+                        if restarted && !isFault { Text(verbatim: "·") }
+                        if !isFault { Text("outside the verdict", bundle: .module) }
                     }
-                    if !isFault {
-                        Text(verbatim: "·")
-                        Text("outside the verdict", bundle: .module)
-                    }
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color.inkFaint)
+                    .padding(.top, 2)
                 }
-                .font(.system(size: 11.5))
-                .foregroundStyle(Color.inkFaint)
-                .padding(.top, 2)
                 VerdictProof(diagnosis: diagnosis)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -323,7 +326,7 @@ struct VerdictProof: View {
             case .reference:
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.seal")
-                    Text(certaintyLabel)
+                    Text(certaintyLabel, bundle: .module)
                     if let first = diagnosis.sources?.first, let url = URL(string: first) {
                         Text(verbatim: "·")
                         Link(destination: url) { Text("source", bundle: .module) }
@@ -407,28 +410,26 @@ struct StepList: View {
     }
 }
 
-/// "85 % Lightning flex cable defective" with a meter in the cause's colour.
+/// The possible causes of a keyword reading, as a plain list. WHY no percentage nor meter:
+/// "85 %" was written by hand in the base in April, never measured, and read as a measure
+/// (Sam, 2026-12-01). Real counts come from the shop's own cases (phase 3).
 struct ProbabilityList: View {
     let probabilities: [Probability]
     let severity: Severity
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(probabilities.enumerated()), id: \.offset) { _, probability in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: "\(probability.percent) %")
-                        .font(.system(size: 14, weight: .semibold))
-                        .monospacedDigit()
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle()
+                        .fill(severity.badgeColor)
+                        .frame(width: 5, height: 5)
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                        .accessibilityHidden(true)
+                    Text(probability.cause)
+                        .font(.system(size: 13))
                         .foregroundStyle(Color.ink)
-                        .frame(width: 44, alignment: .trailing)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(probability.cause)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Meter(fraction: Double(probability.percent) / 100, color: severity.badgeColor)
-                            .frame(maxWidth: 220)
-                    }
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .help(probability.description)
             }

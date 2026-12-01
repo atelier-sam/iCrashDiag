@@ -99,6 +99,11 @@ final class AppViewModel {
     private var newFilesBatch = 0
     var errorMessage: String?
     var sessionHistory: [AnalysisSession] = []
+    /// The history entry whose logs are on screen, nil for an analysis outside the history
+    /// (samples, a plugged iPhone read without saving). WHY: the rail lists the phones and
+    /// unfolds the open one under its card; another phone is one click away (Sam, 2026-12-01:
+    /// « on ne peut pas facilement revenir à un autre téléphone »).
+    private(set) var currentSessionID: UUID?
     var watchedFolderURL: URL?
     var newFilesDetectedCount = 0
     var showLicenseGate = false
@@ -281,6 +286,8 @@ final class AppViewModel {
     /// Starts an analysis: one still running stops at its next check (`analysisGeneration`).
     private func beginAnalysis() -> Int {
         analysisGeneration &+= 1
+        // A new source takes the window: no history entry is the open one until it says so.
+        currentSessionID = nil
         return analysisGeneration
     }
 
@@ -481,6 +488,7 @@ final class AppViewModel {
             )
             historyStore.save(session)
             sessionHistory = historyStore.load()
+            currentSessionID = session.id
         }
         return true
     }
@@ -564,6 +572,7 @@ final class AppViewModel {
             if kbChanged { writeCache(to: folderURL) }
 
             sessionHistory = historyStore.load()
+            currentSessionID = session.id
             return
         }
 
@@ -592,6 +601,7 @@ final class AppViewModel {
         writeCache(to: storageURL)
         historyStore.updateStoredPath(id: session.id, path: storageURL.path)
         sessionHistory = historyStore.load()
+        currentSessionID = session.id
     }
 
     /// Writes the session cache: parsed logs, report, and the KB version they were diagnosed with.

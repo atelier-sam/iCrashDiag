@@ -70,33 +70,48 @@ struct AnalysisOverview: Sendable {
     let evidence: [Evidence]
     let timeline: FaultTimeline
 
+    // MARK: Restarts and errors
+    //
+    // WHY two groups: « 321 pannes » for an iPhone that restarted 250 times and logged 71 app
+    // errors made it look ravaged (Sam, 2026-12-01: « la plupart ne sont pas des vraies pannes :
+    // c'est juste des erreurs »). A restart (`CrashLog.isRebootEvent`) is the fault the customer
+    // lives; the rest is listed, folded, never headlined. `var` with defaults: built by `make`,
+    // and a test can still write an overview with the memberwise init.
+
+    /// Causes of the restarts, most frequent first; `count` is that cause's restarts.
+    var restartCauses: [Cause] = []
+    /// Causes of the errors that did not restart the iPhone; `count` is that cause's errors.
+    var errorCauses: [Cause] = []
+    /// Restarts no pattern explains.
+    var unexplainedRestarts: Int = 0
+
+    /// Faults that did not restart the iPhone: app crashes, memory kills, GPU, update errors.
+    var errors: Int { max(0, faults - reboots) }
+
+    /// The restart causes in plain sight: the verdict's cause, and any other HARDWARE cause that
+    /// recurs (`recurringHardwareThreshold`), three at most. With none of those, the first three.
+    /// WHY: an iPhone usually has one fault, and five causes on the first screen buried it
+    /// (Sam, 2026-11-23: « sur un problème, sur un iPhone, il y a une seule chose »); a second
+    /// recurring hardware cause (flex AND battery) is a second fault, so it stays visible.
+    var shownRestartCauses: [Cause] {
+        let marked = restartCauses.filter {
+            $0.patternID == dominant?.patternID
+                || ($0.pointsAtHardware && $0.count >= Self.recurringHardwareThreshold)
+        }
+        return Array((marked.isEmpty ? restartCauses : marked).prefix(3))
+    }
+
+    /// The other restart causes, folded under "Other causes".
+    var foldedRestartCauses: [Cause] {
+        let shown = Set(shownRestartCauses.map(\.patternID))
+        return restartCauses.filter { !shown.contains($0.patternID) }
+    }
+
+    /// Restarts behind the fold: its causes and the unexplained restarts.
+    var foldedRestarts: Int { foldedRestartCauses.reduce(unexplainedRestarts) { $0 + $1.count } }
+
     /// A hardware cause seen in at least this many logs is a fault of its own, not an accident.
     static let recurringHardwareThreshold = 3
-
-    /// The causes the synthesis shows: the dominant one, then any other HARDWARE cause that
-    /// recurs. Everything else lives in the logs browser.
-    ///
-    /// WHY: an iPhone usually has one fault, and five causes on the first screen buried it
-    /// (Sam, 2026-11-23: « sur un problème, sur un iPhone, il y a une seule chose »). A second
-    /// recurring hardware cause (flex AND battery) is a second fault, so it stays visible.
-    var significantCauses: [Cause] {
-        guard let dominant else { return [] }
-        let others = causes.filter {
-            $0.patternID != dominant.patternID
-                && $0.pointsAtHardware
-                && $0.count >= Self.recurringHardwareThreshold
-        }
-        return [dominant] + others
-    }
-
-    /// Causes kept out of the synthesis, for the sidebar's folded group.
-    var minorCauses: [Cause] {
-        let shown = Set(significantCauses.map(\.patternID))
-        return causes.filter { !shown.contains($0.patternID) }
-    }
-
-    /// Faults behind `minorCauses` plus the unexplained ones.
-    var minorFaults: Int { minorCauses.reduce(unexplainedFaults) { $0 + $1.count } }
 
     /// Calendar days covered by `period`, both ends included (1 April → 10 April = 10).
     func periodDays(calendar: Calendar = .current) -> Int {
@@ -125,7 +140,32 @@ struct AnalysisOverview: Sendable {
         let dominantID = report.dominantDiagnosis?.patternID
         let dominant = causes.first { $0.patternID == dominantID }
 
-        let periodSource = faultLogs.isEmpty ? logs.filter { !$0.category.isTelemetry } : faultLogs
+        let restartLogs = faultLogs.filter(\.isRebootEvent)
+        let errorLogs = faultLogs.filter { !$0.isRebootEvent }
+        /// The causes of `group`, with their counts and dates in it, most frequent first (the
+        /// report's order between equals).
+        func grouped(_ group: [CrashLog]) -> [Cause] {
+            var seen: [String: (count: Int, first: Date, last: Date)] = [:]
+            for log in group {
+                guard let id = log.diagnosis?.patternID else { continue }
+                let d = log.timestamp
+                let e = seen[id] ?? (0, d, d)
+                seen[id] = (e.count + 1, min(e.first, d), max(e.last, d))
+            }
+            let ordered = causes.compactMap { c -> Cause? in
+                guard let s = seen[c.patternID] else { return nil }
+                return Cause(patternID: c.patternID, title: c.title, severity: c.severity, component: c.component,
+                             count: s.count, first: s.first, last: s.last, pointsAtHardware: c.pointsAtHardware)
+            }
+            return ordered.enumerated().sorted { a, b in
+                a.element.count != b.element.count ? a.element.count > b.element.count : a.offset < b.offset
+            }.map(\.element)
+        }
+
+        // The period and the timeline follow the restarts when there are some: they are what
+        // the customer lived, and errors would stretch the dates.
+        let headline = restartLogs.isEmpty ? faultLogs : restartLogs
+        let periodSource = headline.isEmpty ? logs.filter { !$0.category.isTelemetry } : headline
         let period: DateInterval? = {
             guard let a = periodSource.map(\.timestamp).min(), let b = periodSource.map(\.timestamp).max() else { return nil }
             return DateInterval(start: a, end: b)
@@ -146,8 +186,13 @@ struct AnalysisOverview: Sendable {
             primaryDevice: report.deviceModels.max { $0.value < $1.value }?.key,
             iosVersion: mainIOSVersion(report.osVersions),
             evidence: evidence(in: dominantLogs),
-            timeline: FaultTimeline.make(faults: faultLogs.map { (date: $0.timestamp, patternID: $0.diagnosis?.patternID) },
-                                         mainPatternID: dominantID, calendar: calendar)
+            timeline: FaultTimeline.make(faults: headline.map { (date: $0.timestamp, patternID: $0.diagnosis?.patternID) },
+                                         mainPatternID: dominantID, calendar: calendar),
+            restartCauses: grouped(restartLogs),
+            // A pattern that also restarted the iPhone stays with the restarts: one row per
+            // cause in the rail (its list shows all its logs either way).
+            errorCauses: grouped(errorLogs).filter { e in !restartLogs.contains { $0.diagnosis?.patternID == e.patternID } },
+            unexplainedRestarts: restartLogs.count { $0.diagnosis == nil }
         )
     }
 

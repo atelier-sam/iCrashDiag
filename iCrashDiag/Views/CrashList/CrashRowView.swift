@@ -69,5 +69,11 @@ struct CrashRowView: View {
         return crash.diagnosis?.severity
     }
 
-    private var detail: String { LogSummary.detail(for: crash) }
+    /// The decoded line when there is one ("SMC S.sensor array [1] = 0x200000"): it is what
+    /// tells two logs apart, where the panic's first words were the same on all 250 rows
+    /// (capture of 2026-12-01). Else the log's own summary.
+    private var detail: String {
+        if let evidence = crash.diagnosis?.evidence, !evidence.isEmpty { return evidence.joined(separator: ", ") }
+        return LogSummary.detail(for: crash)
+    }
 }

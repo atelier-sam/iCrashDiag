@@ -8,9 +8,17 @@ final class DiagnosisEngine: Sendable {
     /// Share of hardware/critical faults among all faults that makes a hardware verdict on its own.
     static let hardwareShareThreshold = 0.3
 
-    init(knowledgeBase: KnowledgeBase) {
+    /// The language of the parts and steps it writes: nil follows the app (`prefersFrench`).
+    /// WHY a parameter: under `swift test` the app's language cannot be read (Bundle.main is the
+    /// test runner, always English), so the capture bench says which language its screens show.
+    let french: Bool?
+
+    init(knowledgeBase: KnowledgeBase, french: Bool? = nil) {
         self.knowledgeBase = knowledgeBase
+        self.french = french
     }
+
+    private var writesFrench: Bool { french ?? Self.prefersFrench }
 
     func diagnose(crash: CrashLog) -> Diagnosis? {
         // Analytics files describe usage, not a fault: never give them a diagnosis.
@@ -96,7 +104,7 @@ final class DiagnosisEngine: Sendable {
     func referenceDiagnosis(model: String, signals: [PanicSignal]) -> Diagnosis? {
         let matches = knowledgeBase.partReference.matches(model: model, signals: signals)
         guard let first = matches.first else { return nil }
-        let fr = Self.prefersFrench
+        let fr = writesFrench
         let name: (PartReference.Part) -> String = { fr ? $0.nameFR : $0.nameEN }
         // Other parts: those of the other matching lines, then the alternatives the first line's
         // sources name for the same code.
@@ -138,7 +146,7 @@ final class DiagnosisEngine: Sendable {
     func undecodedSignalDiagnosis(model: String, signals: [PanicSignal]) -> Diagnosis? {
         let smc = signals.filter { if case .missingSensor = $0 { return false } else { return true } }
         guard !smc.isEmpty else { return nil }
-        let fr = Self.prefersFrench
+        let fr = writesFrench
         let codes = smc.map(\.evidence).joined(separator: " ; ")
         let modelName = knowledgeBase.modelName(for: model) ?? model
         return Diagnosis(
