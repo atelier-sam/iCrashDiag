@@ -291,6 +291,7 @@ private struct CauseBox: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(Color.inkFaint)
                 .padding(.top, 2)
+                VerdictProof(diagnosis: diagnosis)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -298,6 +299,68 @@ private struct CauseBox: View {
 }
 
 // MARK: - Shared blocks (detail and synthesis)
+
+/// Why the verdict can be trusted — or why it cannot: the log lines it rests on, how sure the
+/// reference table is, where it comes from. A keyword reading says plainly that it is one.
+///
+/// WHY on screen: a technician orders a part on this verdict. "Proximity sensor 95 %" with
+/// nothing behind it (1.3.1, iPhone 15 whose log named the wireless coil) looked as sure as a
+/// decoded code; the reader could not tell a reading from a guess.
+struct VerdictProof: View {
+    let diagnosis: Diagnosis
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let evidence = diagnosis.evidence, !evidence.isEmpty {
+                ForEach(evidence, id: \.self) { line in
+                    Text(verbatim: line)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(Color.ink)
+                        .textSelection(.enabled)
+                }
+            }
+            switch diagnosis.method ?? .keyword {
+            case .reference:
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.seal")
+                    Text(certaintyLabel)
+                    if let first = diagnosis.sources?.first, let url = URL(string: first) {
+                        Text(verbatim: "·")
+                        Link(destination: url) { Text("source", bundle: .module) }
+                        if let more = diagnosis.sources?.count, more > 1 {
+                            Text("+\(more - 1)", bundle: .module)
+                        }
+                    }
+                }
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.inkSoft)
+            case .undecodedSignal:
+                Label {
+                    Text("Code read from the log but not listed for this model: no part is named.", bundle: .module)
+                } icon: { Image(systemName: "questionmark.diamond") }
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.inkSoft)
+            case .keyword:
+                Label {
+                    Text("Approximate reading (keyword match): confirm at the bench before ordering a part.", bundle: .module)
+                } icon: { Image(systemName: "exclamationmark.triangle") }
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.inkSoft)
+            }
+        }
+        .padding(.top, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var certaintyLabel: LocalizedStringKey {
+        switch diagnosis.certainty {
+        case .documented: "Documented code for this model"
+        case .singleSource: "Code for this model, single source"
+        case .disputed: "Disputed code: rule out the alternatives"
+        case nil: "Code for this model"
+        }
+    }
+}
 
 /// A block of the detail: one bordered panel with its icon and title.
 struct DetailSection<Content: View>: View {

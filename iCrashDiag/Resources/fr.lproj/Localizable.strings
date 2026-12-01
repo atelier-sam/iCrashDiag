@@ -394,3 +394,11 @@
 "Locked" = "Verrouillé";
 "Not answering" = "Ne répond pas";
 "Health" = "Santé";
+"source" = "source";
+"+%lld" = "+%lld";
+"Code read from the log but not listed for this model: no part is named." = "Code lu dans le journal mais non répertorié pour ce modèle : aucune pièce n'est nommée.";
+"Approximate reading (keyword match): confirm at the bench before ordering a part." = "Lecture approximative (mots-clés) : à confirmer au banc avant de commander une pièce.";
+"Documented code for this model" = "Code documenté pour ce modèle";
+"Code for this model, single source" = "Code de ce modèle, une seule source";
+"Disputed code: rule out the alternatives" = "Code contesté : écarter les autres pièces";
+"Code for this model" = "Code de ce modèle";

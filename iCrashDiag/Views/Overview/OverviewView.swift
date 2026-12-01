@@ -427,6 +427,9 @@ private struct WhatToDo: View {
         }
         Panel(title: Text("What to do", bundle: .module), systemImage: "wrench.and.screwdriver") {
             if readable {
+              VStack(alignment: .leading, spacing: 14) {
+                // What the verdict rests on, before what to do about it.
+                VerdictProof(diagnosis: diagnosis)
                 // Read left to right: what is likely, what to do, how to verify.
                 // idealWidth: ViewThatFits compares IDEAL widths, and a step's unwrapped line is
                 // 400 pt — without it three columns never "fit", even in a wide window.
@@ -450,6 +453,7 @@ private struct WhatToDo: View {
                         checks
                     }
                 }
+              }
             } else {
                 HStack(spacing: 12) {
                     Image(systemName: "lock")
