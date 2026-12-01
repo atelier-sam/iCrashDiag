@@ -185,6 +185,11 @@
 "^[%lld log](inflect: true), by date" = "^[%lld journal](inflect: true), par date";
 "^[%lld log](inflect: true) in ^[%lld group](inflect: true)" = "^[%lld journal](inflect: true) en ^[%lld groupe](inflect: true)";
 "Group by cause" = "Regrouper par cause";
+"Check first: " = "À vérifier d'abord : ";
+"The phone no longer reads this part: it is not necessarily faulty. ^[%lld possible cause](inflect: true), below." = "Le téléphone ne lit plus cette pièce : elle n'est pas forcément en panne. ^[%lld cause possible](inflect: true), ci-dessous.";
+"Possible causes, simplest to check first" = "Causes possibles, de la plus simple à vérifier";
+"To confirm" = "Pour confirmer";
+"Sources: " = "Sources : ";
 "Each log by date" = "Chaque journal, par date";
 "Fold these logs" = "Replier ces journaux";
 "Show each of these logs" = "Voir chacun de ces journaux";
@@ -404,7 +409,7 @@
 "+%lld" = "+%lld";
 "Code read from the log but not listed for this model: no part is named." = "Code lu dans le journal mais non répertorié pour ce modèle : aucune pièce n'est nommée.";
 "Approximate reading (keyword match): confirm at the bench before ordering a part." = "Lecture approximative (mots-clés) : à confirmer au banc avant de commander une pièce.";
-"Documented code for this model" = "Code documenté pour ce modèle";
+"Code listed for this model by several repair sources" = "Code listé pour ce modèle par plusieurs sources de réparation";
 "Code for this model, single source" = "Code de ce modèle, une seule source";
 "Disputed code: rule out the alternatives" = "Code contesté : écarter les autres pièces";
 "Code for this model" = "Code de ce modèle";

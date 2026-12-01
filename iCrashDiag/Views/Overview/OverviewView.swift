@@ -297,7 +297,22 @@ private struct VerdictPanel: View {
                             .font(.system(size: 12.5))
                             .monospacedDigit()
                             .foregroundStyle(Color.inkSoft)
-                        if let bench = named.diagnosis.testProcedure.first {
+                        // WHY "check first" and not "replace": the code says the phone no longer
+                        // reads the part; an unplugged flex gives the same code (the customer
+                        // iPhone 15 of 2026-12-01 had its coil flex unplugged).
+                        if let causes = named.diagnosis.hypotheses, let first = causes.first {
+                            VStack(alignment: .leading, spacing: 3) {
+                                (Text("Check first: ", bundle: .module).bold() + Text(verbatim: first.cause))
+                                    .font(.system(size: 13.5))
+                                    .foregroundStyle(Color.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text("The phone no longer reads this part: it is not necessarily faulty. ^[\(causes.count) possible cause](inflect: true), below.", bundle: .module)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Color.inkSoft)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.top, 4)
+                        } else if let bench = named.diagnosis.testProcedure.first {
                             (Text("At the bench: ", bundle: .module).bold() + Text(verbatim: bench))
                                 .font(.system(size: 13.5))
                                 .foregroundStyle(Color.ink)
@@ -506,7 +521,12 @@ private struct WhatToDo: View {
 
     @ViewBuilder
     private var repair: some View {
-        if !diagnosis.repairSteps.isEmpty {
+        if let causes = diagnosis.hypotheses, !causes.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                BlockTitle(Text("Possible causes, simplest to check first", bundle: .module))
+                HypothesisList(hypotheses: causes)
+            }
+        } else if !diagnosis.repairSteps.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 BlockTitle(Text("Repair", bundle: .module))
                 StepList(steps: diagnosis.numberedSteps, numbered: true)
@@ -514,16 +534,19 @@ private struct WhatToDo: View {
         }
     }
 
-    /// A decoded part's checks confirm it at the bench, and the verdict already shows the first:
-    /// the others follow here. A keyword reading's checks stay what they were, after the repair.
+    /// With its causes listed, a decoded part's tests confirm the reading ("To confirm"). Without
+    /// them, the verdict shows the first test and the others follow. A keyword reading's checks
+    /// stay what they were, after the repair.
     @ViewBuilder
     private var checks: some View {
         let decoded = diagnosis.method == .reference
-        let steps = decoded ? Array(diagnosis.testProcedure.dropFirst()) : diagnosis.testProcedure
+        let listed = diagnosis.hypotheses?.isEmpty == false
+        let steps = decoded && !listed ? Array(diagnosis.testProcedure.dropFirst()) : diagnosis.testProcedure
         if !steps.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                BlockTitle(decoded ? Text("Also at the bench", bundle: .module)
-                                   : Text("Check after repair", bundle: .module))
+                BlockTitle(listed ? Text("To confirm", bundle: .module)
+                           : decoded ? Text("Also at the bench", bundle: .module)
+                           : Text("Check after repair", bundle: .module))
                 StepList(steps: steps, numbered: false)
             }
         }

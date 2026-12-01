@@ -45,12 +45,22 @@ struct CrashDetailView: View {
                         }
                     }
                     if !diagnosis.repairSteps.isEmpty {
-                        DetailSection(title: Text("Repair", bundle: .module), systemImage: "wrench.and.screwdriver") {
-                            StepList(steps: diagnosis.numberedSteps, numbered: true)
+                        DetailSection(title: diagnosis.hypotheses?.isEmpty == false
+                                      ? Text("Possible causes, simplest to check first", bundle: .module)
+                                      : Text("Repair", bundle: .module),
+                                      systemImage: "wrench.and.screwdriver") {
+                            if let causes = diagnosis.hypotheses, !causes.isEmpty {
+                                HypothesisList(hypotheses: causes)
+                            } else {
+                                StepList(steps: diagnosis.numberedSteps, numbered: true)
+                            }
                         }
                     }
                     if !diagnosis.testProcedure.isEmpty {
-                        DetailSection(title: Text("Check after repair", bundle: .module), systemImage: "checkmark.circle") {
+                        DetailSection(title: diagnosis.hypotheses?.isEmpty == false
+                                      ? Text("To confirm", bundle: .module)
+                                      : Text("Check after repair", bundle: .module),
+                                      systemImage: "checkmark.circle") {
                             StepList(steps: diagnosis.testProcedure, numbered: false)
                         }
                     }
@@ -324,15 +334,17 @@ struct VerdictProof: View {
             }
             switch diagnosis.method ?? .keyword {
             case .reference:
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.seal")
-                    Text(certaintyLabel, bundle: .module)
-                    if let first = diagnosis.sources?.first, let url = URL(string: first) {
-                        Text(verbatim: "·")
-                        Link(destination: url) { Text("source", bundle: .module) }
-                        if let more = diagnosis.sources?.count, more > 1 {
-                            Text("+\(more - 1)", bundle: .module)
-                        }
+                // WHY every source by name: "source +4" showed one link and hid four (Sam,
+                // 2026-12-02: « tu indiques que c'est documenté, sauf que je ne vois aucun lien »).
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.seal")
+                        Text(certaintyLabel, bundle: .module)
+                    }
+                    if let links = SourceLinks.text(diagnosis.sources ?? []) {
+                        links
+                            .tint(Color.accent)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .font(.system(size: 11.5))
@@ -357,10 +369,67 @@ struct VerdictProof: View {
 
     private var certaintyLabel: LocalizedStringKey {
         switch diagnosis.certainty {
-        case .documented: "Documented code for this model"
+        // WHY not "documented": the pages often copy each other and few report a repair
+        // outcome (veille of 2026-12-01); the label says what the line really is.
+        case .documented: "Code listed for this model by several repair sources"
         case .singleSource: "Code for this model, single source"
         case .disputed: "Disputed code: rule out the alternatives"
         case nil: "Code for this model"
+        }
+    }
+}
+
+/// "Sources: iFixit · repair.wiki · iPad Rehab", each name a link. One Text, so the line wraps.
+enum SourceLinks {
+    @MainActor
+    static func text(_ sources: [String]) -> Text? {
+        let named = sources.compactMap(SourceName.parse)
+        guard !named.isEmpty else { return nil }
+        var line = AttributedString(NSLocalizedString("Sources: ", bundle: .main, comment: "Before the list of sources"))
+        for (i, source) in named.enumerated() {
+            if i > 0 { line += AttributedString(" · ") }
+            var name = AttributedString(source.name)
+            name.link = source.url
+            name.underlineStyle = .single
+            line += name
+        }
+        return Text(line)
+    }
+}
+
+/// The possible causes of a decoded code, numbered in the order to check them: the cause in
+/// bold, the check under it, its source when one says so.
+struct HypothesisList: View {
+    let hypotheses: [Diagnosis.Hypothesis]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(hypotheses.enumerated()), id: \.offset) { index, hypothesis in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(index + 1, format: .number)
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.inkSoft)
+                        .frame(width: 14, alignment: .trailing)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: hypothesis.cause)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: hypothesis.check)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Color.inkSoft)
+                            .lineSpacing(1.5)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let source = hypothesis.source.flatMap(SourceName.parse) {
+                            Link(destination: source.url) { Text(verbatim: source.name).underline() }
+                                .font(.system(size: 11.5))
+                                .tint(Color.accent)
+                        }
+                    }
+                }
+                .textSelection(.enabled)
+            }
         }
     }
 }

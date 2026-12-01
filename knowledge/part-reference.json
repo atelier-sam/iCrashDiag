@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.01.1",
+  "version": "2026.12.02.1",
   "parts": [
     {
       "id": "charge_port_flex",
@@ -17,6 +17,43 @@
         "Vérifier que la nappe est bien enfichée, ni déchirée ni oxydée",
         "Essayer une nappe d'origine saine (les adaptables n'ont souvent pas les capteurs)",
         "Si la panne reste : mesure en mode diode du connecteur carte"
+      ],
+      "causes": [
+        {
+          "cause_en": "Charge port flex unplugged or badly seated",
+          "cause_fr": "Nappe de charge débranchée ou mal enfichée",
+          "check_en": "Reseat the charge port flex on the board, restart: an unplugged flex gives this code.",
+          "check_fr": "Réenficher la nappe de charge sur la carte, redémarrer : une nappe débranchée donne ce code.",
+          "source": "https://web.archive.org/web/20260302224647/https://repair.wiki/w/How_To_Fix_an_iPhone_14_That_Randomly_Restarts"
+        },
+        {
+          "cause_en": "Aftermarket flex without the sensors",
+          "cause_fr": "Nappe adaptable sans les capteurs",
+          "check_en": "Ask whether the charge port was replaced: aftermarket flexes often lack the barometer or microphone the SMC requires.",
+          "check_fr": "Demander si le connecteur de charge a été changé : les nappes adaptables n'ont souvent pas le baromètre ou le micro exigés.",
+          "source": "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed"
+        },
+        {
+          "cause_en": "Flex torn or oxidised (liquid through the port)",
+          "cause_fr": "Nappe déchirée ou oxydée (liquide par le port)",
+          "check_en": "Inspect the flex and the port under magnification.",
+          "check_fr": "Inspecter la nappe et le port à la loupe.",
+          "source": null
+        },
+        {
+          "cause_en": "Charge port flex faulty",
+          "cause_fr": "Nappe de charge défectueuse",
+          "check_en": "Flex seated and intact, the code stays: try a known-good genuine flex.",
+          "check_fr": "Nappe enfichée et intacte, le code reste : essayer une nappe d'origine saine.",
+          "source": "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed"
+        },
+        {
+          "cause_en": "Board connector or line",
+          "cause_fr": "Connecteur ou ligne sur la carte",
+          "check_en": "The code stays with a known-good flex: diode-mode the board connector.",
+          "check_fr": "Le code reste avec une nappe saine : mesure en mode diode du connecteur carte.",
+          "source": null
+        }
       ]
     },
     {
@@ -35,6 +72,43 @@
         "Débrancher la nappe capteurs avant : le code change ou les redémarrages cessent",
         "Chercher une déchirure ou du liquide en haut d'écran",
         "Essayer une nappe saine"
+      ],
+      "causes": [
+        {
+          "cause_en": "Front sensor flex unplugged or badly seated",
+          "cause_fr": "Nappe capteurs avant débranchée ou mal enfichée",
+          "check_en": "Often after a screen job: reseat the front sensor flex, restart. An unplugged flex gives this code.",
+          "check_fr": "Souvent après un changement d'écran : réenficher la nappe capteurs avant, redémarrer. Une nappe débranchée donne ce code.",
+          "source": "https://web.archive.org/web/20260302224647/https://repair.wiki/w/How_To_Fix_an_iPhone_14_That_Randomly_Restarts"
+        },
+        {
+          "cause_en": "Sensor not transferred, or not genuine",
+          "cause_fr": "Capteur non transféré ou non d'origine",
+          "check_en": "After a screen change, the original sensor assembly must move to the new screen; an aftermarket one keeps the panic.",
+          "check_fr": "Après un changement d'écran, le bloc capteur d'origine doit passer sur le nouvel écran ; un adaptable garde la panne.",
+          "source": "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed"
+        },
+        {
+          "cause_en": "Flex torn or wet (top of the display)",
+          "cause_fr": "Nappe déchirée ou mouillée (haut d'écran)",
+          "check_en": "Inspect the top of the display and the flex under magnification.",
+          "check_fr": "Inspecter le haut d'écran et la nappe à la loupe.",
+          "source": "https://www.ifixit.com/Answers/View/828588"
+        },
+        {
+          "cause_en": "Front sensor flex faulty",
+          "cause_fr": "Nappe capteurs avant défectueuse",
+          "check_en": "Flex seated and intact, the code stays: try a known-good flex.",
+          "check_fr": "Nappe enfichée et intacte, le code reste : essayer une nappe saine.",
+          "source": "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed"
+        },
+        {
+          "cause_en": "Board connector or line",
+          "cause_fr": "Connecteur ou ligne sur la carte",
+          "check_en": "The code stays with a known-good flex: diode-mode the board connector.",
+          "check_fr": "Le code reste avec une nappe saine : mesure en mode diode du connecteur carte.",
+          "source": null
+        }
       ]
     },
     {
@@ -53,6 +127,36 @@
         "Vérifier le connecteur batterie et ses broches",
         "Essayer une batterie saine",
         "Si la panne reste après oxydation : PMIC / ligne de données sur la carte"
+      ],
+      "causes": [
+        {
+          "cause_en": "Battery connector badly seated",
+          "cause_fr": "Connecteur batterie mal enfiché",
+          "check_en": "Reseat the battery connector, check its pins for damage or oxidation.",
+          "check_fr": "Réenficher le connecteur batterie, vérifier ses broches (pliées, oxydées).",
+          "source": null
+        },
+        {
+          "cause_en": "Battery not genuine",
+          "cause_fr": "Batterie non d'origine",
+          "check_en": "Ask whether the battery was replaced: an aftermarket battery often lacks the gauge data the SMC requires.",
+          "check_fr": "Demander si la batterie a été changée : une batterie adaptable n'envoie souvent pas les données de jauge exigées.",
+          "source": "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed"
+        },
+        {
+          "cause_en": "Battery faulty",
+          "cause_fr": "Batterie défectueuse",
+          "check_en": "Connector seated, genuine battery, the code stays: try a known-good genuine battery.",
+          "check_fr": "Connecteur bien enfiché, batterie d'origine, le code reste : essayer une batterie d'origine saine.",
+          "source": "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed"
+        },
+        {
+          "cause_en": "Data line or PMIC on the board",
+          "cause_fr": "Ligne de données ou PMIC sur la carte",
+          "check_en": "The code stays with a known-good battery, often after liquid: board-level diagnosis.",
+          "check_fr": "Le code reste avec une batterie saine, souvent après du liquide : diagnostic niveau carte.",
+          "source": null
+        }
       ]
     },
     {
@@ -63,14 +167,47 @@
       "pairing_note_en": "The coil flex carries a sensor paired to the phone: another back glass or coil reproduces the panic; only a genuine Apple back glass (Self Service Repair) run through System Configuration clears it.",
       "pairing_note_fr": "La nappe de la bobine porte un capteur appairé au téléphone : un autre dos ou une autre bobine reproduit la panne ; seul un dos Apple d'origine (Self Service Repair) passé par System Configuration la règle.",
       "bench_test_en": [
-        "Try a MagSafe / Qi charge: no charge confirms",
-        "Ask whether the back glass was replaced",
-        "Inspect and reseat the coil flex and its board connector"
+        "Try a MagSafe / Qi charge: no charge means the phone does not read the coil"
       ],
       "bench_test_fr": [
-        "Essayer une charge MagSafe / Qi : pas de charge = confirmation",
-        "Demander si le dos a été changé",
-        "Inspecter et réenficher la nappe de la bobine et son connecteur carte"
+        "Essayer une charge MagSafe / Qi : pas de charge = le téléphone ne lit pas la bobine"
+      ],
+      "causes": [
+        {
+          "cause_en": "Coil flex unplugged or badly seated",
+          "cause_fr": "Nappe de la bobine débranchée ou mal enfichée",
+          "check_en": "Open, reseat the back glass flex on the board, restart: the reboots every few minutes stop. An unplugged flex gives exactly this code.",
+          "check_fr": "Ouvrir, réenficher la nappe du dos sur la carte, redémarrer : les redémarrages toutes les quelques minutes cessent. Une nappe débranchée donne exactement ce code.",
+          "source": "https://web.archive.org/web/20260219094230/https://repair.wiki/w/How_To_Fix_an_iPhone_16_That_Randomly_Restarts"
+        },
+        {
+          "cause_en": "Back glass not genuine or not paired",
+          "cause_fr": "Dos non d'origine ou non appairé",
+          "check_en": "Ask whether the back glass was replaced. An aftermarket or donor back keeps the panic; only a genuine Apple back run through System Configuration clears it.",
+          "check_fr": "Demander si le dos a été changé. Un dos adaptable ou de donneur garde la panne ; seul un dos Apple passé par System Configuration la règle.",
+          "source": "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed"
+        },
+        {
+          "cause_en": "Flex pinched, torn or oxidised",
+          "cause_fr": "Nappe pincée, déchirée ou oxydée",
+          "check_en": "Inspect the flex and both connectors under magnification (drop, liquid).",
+          "check_fr": "Inspecter la nappe et ses deux connecteurs à la loupe (choc, liquide).",
+          "source": null
+        },
+        {
+          "cause_en": "Coil faulty",
+          "cause_fr": "Bobine défectueuse",
+          "check_en": "Flex seated, genuine back, the code stays: replace the genuine back glass, then System Configuration.",
+          "check_fr": "Nappe bien enfichée, dos d'origine, le code reste : remplacer le dos d'origine, puis System Configuration.",
+          "source": "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed"
+        },
+        {
+          "cause_en": "Board connector or line",
+          "cause_fr": "Connecteur ou ligne sur la carte",
+          "check_en": "The code stays with a known-good back: diode-mode the board connector.",
+          "check_fr": "Le code reste avec un dos sain : mesure en mode diode du connecteur carte.",
+          "source": null
+        }
       ]
     },
     {
@@ -87,6 +224,36 @@
       "bench_test_fr": [
         "Vérifier la nappe power : déchirure, liquide",
         "Essayer une nappe saine"
+      ],
+      "causes": [
+        {
+          "cause_en": "Power flex unplugged or badly seated",
+          "cause_fr": "Nappe power débranchée ou mal enfichée",
+          "check_en": "Reseat the power flex on the board, restart and watch for reboots.",
+          "check_fr": "Réenficher la nappe power sur la carte, redémarrer et surveiller les redémarrages.",
+          "source": null
+        },
+        {
+          "cause_en": "Flex torn or oxidised",
+          "cause_fr": "Nappe déchirée ou oxydée",
+          "check_en": "Inspect the flex under magnification (drop, liquid near the buttons).",
+          "check_fr": "Inspecter la nappe à la loupe (choc, liquide près des boutons).",
+          "source": null
+        },
+        {
+          "cause_en": "Power flex faulty",
+          "cause_fr": "Nappe power défectueuse",
+          "check_en": "Flex seated and intact, the code stays: try a known-good flex.",
+          "check_fr": "Nappe enfichée et intacte, le code reste : essayer une nappe saine.",
+          "source": null
+        },
+        {
+          "cause_en": "Board connector or line",
+          "cause_fr": "Connecteur ou ligne sur la carte",
+          "check_en": "The code stays with a known-good flex: diode-mode the board connector.",
+          "check_fr": "Le code reste avec une nappe saine : mesure en mode diode du connecteur carte.",
+          "source": null
+        }
       ]
     },
     {
@@ -103,6 +270,36 @@
       "bench_test_fr": [
         "Vérifier la nappe power / flash",
         "Essayer une nappe saine"
+      ],
+      "causes": [
+        {
+          "cause_en": "Power / flash flex unplugged or badly seated",
+          "cause_fr": "Nappe power / flash débranchée ou mal enfichée",
+          "check_en": "Reseat the flex on the board, restart and watch for reboots.",
+          "check_fr": "Réenficher la nappe sur la carte, redémarrer et surveiller les redémarrages.",
+          "source": null
+        },
+        {
+          "cause_en": "Flex torn or oxidised",
+          "cause_fr": "Nappe déchirée ou oxydée",
+          "check_en": "Inspect the flex under magnification (drop, liquid).",
+          "check_fr": "Inspecter la nappe à la loupe (choc, liquide).",
+          "source": null
+        },
+        {
+          "cause_en": "Power / flash flex faulty",
+          "cause_fr": "Nappe power / flash défectueuse",
+          "check_en": "Flex seated and intact, the code stays: try a known-good flex.",
+          "check_fr": "Nappe enfichée et intacte, le code reste : essayer une nappe saine.",
+          "source": null
+        },
+        {
+          "cause_en": "Board connector or line",
+          "cause_fr": "Connecteur ou ligne sur la carte",
+          "check_en": "The code stays with a known-good flex: diode-mode the board connector.",
+          "check_fr": "Le code reste avec une nappe saine : mesure en mode diode du connecteur carte.",
+          "source": null
+        }
       ]
     },
     {
@@ -119,6 +316,22 @@
       "bench_test_fr": [
         "Aucune nappe n'explique la panne : le SoC n'atteint plus un composant de l'autre carte (gyroscope / interposeur)",
         "Réparation niveau carte (rebillage / interposeur)"
+      ],
+      "causes": [
+        {
+          "cause_en": "A flex unplugged after a repair",
+          "cause_fr": "Une nappe débranchée après une réparation",
+          "check_en": "Check every flex is seated before blaming the board.",
+          "check_fr": "Vérifier que toutes les nappes sont enfichées avant d'accuser la carte.",
+          "source": null
+        },
+        {
+          "cause_en": "Sandwich separation (drop, bending)",
+          "cause_fr": "Décollement du sandwich (chute, torsion)",
+          "check_en": "Ask about a drop; the fault often changes when the board is pressed. Board-level repair (reball / interposer).",
+          "check_fr": "Demander s'il y a eu une chute ; la panne change souvent quand on appuie sur la carte. Réparation niveau carte (rebillage / interposeur).",
+          "source": null
+        }
       ]
     }
   ],

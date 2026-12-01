@@ -23,6 +23,15 @@ struct Diagnosis: Codable, Sendable {
     var sources: [String]? = nil
     /// The part is serialized to the board: only a genuine part paired by Apple's tool clears it.
     var pairing: Bool? = nil
+    /// The possible causes of a decoded code, cheapest to check first (`PartReference.Part.causes`).
+    /// Nil for keyword readings and for caches written before 2026-12-02.
+    var hypotheses: [Hypothesis]? = nil
+
+    struct Hypothesis: Codable, Sendable, Hashable {
+        let cause: String
+        let check: String
+        let source: String?
+    }
 
     enum Method: String, Codable, Sendable {
         /// Decoded signal found in the reference table for this exact model.

@@ -116,10 +116,23 @@ final class DiagnosisEngine: Sendable {
         // WHY no `note` here: a line's note documents the table for its maintainer (how the code
         // was settled, what the old base said); the technician gets the part, the alternatives,
         // the pairing warning and the bench test, never that history.
-        let replace = fr ? "Remplacer : \(name(first.part))" : "Replace: \(name(first.part))"
         let rule = alternatives.isEmpty ? [] : [fr ? "Sinon, écarter : " + alternatives.joined(separator: ", ")
                                                     : "Otherwise rule out: " + alternatives.joined(separator: ", ")]
-        let pairingStep = (fr ? first.part.pairingNoteFR : first.part.pairingNoteEN).map { [$0] } ?? []
+        // The causes, cheapest to check first. WHY not « Remplacer » first: the code says the
+        // phone no longer reads the part; an unplugged flex gives the same code as a dead part
+        // (repair.wiki's unplug tests), and the customer iPhone 15 of 2026-12-01 had its coil
+        // flex unplugged. A table without causes keeps the old replace + pairing steps.
+        let hypotheses: [Diagnosis.Hypothesis] = (first.part.causes ?? []).map {
+            Diagnosis.Hypothesis(cause: fr ? $0.causeFR : $0.causeEN, check: fr ? $0.checkFR : $0.checkEN, source: $0.source)
+        }
+        let steps: [String]
+        if hypotheses.isEmpty {
+            let replace = fr ? "Remplacer : \(name(first.part))" : "Replace: \(name(first.part))"
+            let pairingStep = (fr ? first.part.pairingNoteFR : first.part.pairingNoteEN).map { [$0] } ?? []
+            steps = [replace] + pairingStep + rule
+        } else {
+            steps = hypotheses.map { "\($0.cause) : \($0.check)" } + rule
+        }
         return Diagnosis(
             patternID: "ref:\(first.part.id)",
             title: name(first.part),
@@ -127,7 +140,7 @@ final class DiagnosisEngine: Sendable {
             component: name(first.part),
             confidencePercent: Self.confidence(first.entry.certainty),
             probabilities: [],
-            repairSteps: [replace] + rule + pairingStep,
+            repairSteps: steps,
             testProcedure: fr ? first.part.benchTestFR : first.part.benchTestEN,
             affectedModels: first.entry.models,
             relatedPatterns: [],
@@ -136,7 +149,8 @@ final class DiagnosisEngine: Sendable {
             evidence: Array(Set(matches.map(\.signal.evidence))).sorted(),
             certainty: first.entry.certainty,
             sources: first.entry.sources,
-            pairing: first.part.pairing
+            pairing: first.part.pairing,
+            hypotheses: hypotheses.isEmpty ? nil : hypotheses
         )
     }
 

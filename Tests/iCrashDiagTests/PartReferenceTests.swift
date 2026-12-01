@@ -85,6 +85,32 @@ struct PartReferenceTests {
         // The line's note is for whoever maintains the table ("KB said 'Proximity sensor'…"),
         // never a repair step shown to the technician.
         #expect(!d.repairSteps.contains { $0.contains("KB said") || $0.contains("2026-12-01") })
+        // The customer's phone had its coil flex unplugged: the cheapest check comes first, the
+        // part itself later, never « Replace » as the first step.
+        let causes = try #require(d.hypotheses)
+        #expect(causes.first?.cause.localizedCaseInsensitiveContains("unplugged") == true)
+        #expect(causes.contains { $0.cause.localizedCaseInsensitiveContains("not genuine") })
+        #expect(!(d.repairSteps.first ?? "").hasPrefix("Replace"))
+    }
+
+    @Test("every part of the table lists its causes, an unplugged or badly seated connection first")
+    func everyPartListsItsCauses() throws {
+        for part in Fixtures.knowledgeBase.partReference.parts {
+            let causes = try #require(part.causes, "\(part.id) has no causes")
+            #expect(causes.count >= 2, "\(part.id)")
+            #expect(causes.allSatisfy { !$0.causeFR.isEmpty && !$0.checkFR.isEmpty && !$0.causeEN.isEmpty && !$0.checkEN.isEmpty }, "\(part.id)")
+            let first = causes[0].causeEN.lowercased()
+            #expect(first.contains("unplugged") || first.contains("seated"), "\(part.id): \(first)")
+        }
+    }
+
+    @Test("a source is named by its site, through the Wayback Machine too")
+    func sourceNames() {
+        #expect(SourceName.parse("https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed")?.name == "iFixit")
+        #expect(SourceName.parse("https://web.archive.org/web/20251205093842/https://repair.wiki/w/How_To_Fix (unplug test)")?.name == "repair.wiki")
+        #expect(SourceName.parse("https://discussions.apple.com/thread/256049636 (iPhone15,4, no outcome)")?.name == "Apple Community")
+        #expect(SourceName.parse("https://www.ipadrehab.com/article.cfm?ArticleNumber=49")?.name == "iPad Rehab")
+        #expect(SourceName.parse("iPad Rehab, article 49") == nil)
     }
 
     @Test("same code on an iPhone 14 → front sensor flex: the model decides, not the code alone")

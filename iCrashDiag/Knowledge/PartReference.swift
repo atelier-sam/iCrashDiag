@@ -26,9 +26,28 @@ struct PartReference: Codable, Sendable {
         let pairingNoteFR: String?
         let benchTestEN: [String]
         let benchTestFR: [String]
+        /// What can give this part's code, cheapest to check first: an unplugged flex, a
+        /// non-genuine part, a torn flex, the part itself, the board. WHY: the code says the
+        /// phone no longer reads the part, not that the part is broken; the customer iPhone 15
+        /// of 2026-12-01 had its coil flex unplugged, and « Remplacer la bobine » was wrong.
+        /// Optional: a table downloaded before this field still decodes.
+        let causes: [Cause]?
+
+        struct Cause: Codable, Sendable {
+            let causeEN: String
+            let causeFR: String
+            let checkEN: String
+            let checkFR: String
+            let source: String?
+
+            enum CodingKeys: String, CodingKey {
+                case source
+                case causeEN = "cause_en", causeFR = "cause_fr", checkEN = "check_en", checkFR = "check_fr"
+            }
+        }
 
         enum CodingKeys: String, CodingKey {
-            case id, pairing
+            case id, pairing, causes
             case nameEN = "name_en", nameFR = "name_fr"
             case pairingNoteEN = "pairing_note_en", pairingNoteFR = "pairing_note_fr"
             case benchTestEN = "bench_test_en", benchTestFR = "bench_test_fr"
