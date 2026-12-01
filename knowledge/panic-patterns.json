@@ -1,5 +1,5 @@
 {
-  "version": "2026.11.28.1",
+  "version": "2026.12.01.1",
   "patterns": [
     {
       "id": "mic1_missing",
@@ -217,9 +217,7 @@
       "id": "prox_missing",
       "keywords": [
         "Missing sensor(s): prox",
-        "Missing sensor: prox",
-        "AOP PANIC",
-        "prox"
+        "Missing sensor: prox"
       ],
       "category": "kernelPanic",
       "component": "display_touch",
@@ -3212,7 +3210,6 @@
     {
       "id": "kernel_panic_assertion",
       "keywords": [
-        "panic(",
         "kernel panic:",
         "Assert failed",
         "Assertion failed:"
