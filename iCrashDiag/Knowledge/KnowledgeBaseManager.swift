@@ -9,7 +9,7 @@ enum KBUpdateResult: Sendable {
 actor KnowledgeBaseManager {
     private let remoteBaseURL: URL
     private let localDir: URL
-    private let files = ["version.json", "panic-patterns.json", "iphone-models.json", "components.json"]
+    private let files = ["version.json", "panic-patterns.json", "iphone-models.json", "components.json", "part-reference.json"]
 
     init(repoOwner: String = "ateliersam86", repoName: String = "iCrashDiag") {
         let rawURL = "https://raw.githubusercontent.com/\(repoOwner)/\(repoName)/main/knowledge/"
@@ -48,9 +48,20 @@ actor KnowledgeBaseManager {
     private func downloadAll() async throws {
         try FileManager.default.createDirectory(at: localDir, withIntermediateDirectories: true)
 
+        // WHY fetch everything before writing anything, and check the status: URLSession does not
+        // throw on a 404 — "404: Not Found" used to be written over a JSON file, and a set half
+        // old, half new mixed two versions of the base. Now the set is written only when every
+        // file came back 200; otherwise the previous set stays untouched.
+        var fetched: [(String, Data)] = []
         for file in files {
             let url = remoteBaseURL.appendingPathComponent(file)
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                throw URLError(.badServerResponse)
+            }
+            fetched.append((file, data))
+        }
+        for (file, data) in fetched {
             try data.write(to: localDir.appendingPathComponent(file), options: .atomic)
         }
     }

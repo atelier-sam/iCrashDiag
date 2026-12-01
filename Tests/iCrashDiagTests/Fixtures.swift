@@ -52,6 +52,24 @@ enum Fixtures {
 
     """
 
+    /// Witness — customer iPhone 15 (iPhone15,4, iOS 18.6.2), 250 identical panics in 3 days,
+    /// 2026-11-29 → 12-01. Reason lines only (no CrashReporter key, incident or device name: the
+    /// repository is public). The wireless charge coil (iFixit iPhone 15 table). 1.3.1 said
+    /// "proximity sensor", 1.4.0 before the reference table said "software, 77 %".
+    static let smcCoilIPhone15Reason = """
+    panic(cpu 1 caller 0xfffffff035b70b1c): SMC PANIC - ASSERT: target/d37/target.cpp:258: 0, SMC BSC failure, spreadsheet ver(*10) 40
+    S.sensor array 0 - 4 is 0x0, 0x200000, 0x0, 0x0, 0x0
+    F.sensor array 0 is 0x0
+
+     - Misc(2) OUTBOX1 not ready
+    ASSERT: target/d37/target.cpp:258: 0, SMC BSC failure, spreadsheet ver(*10) 40
+    S.sensor array 0 - 4 is 0x0, 0x200000, 0x0, 0x0, 0x0
+    F.sensor array 0 is 0x0
+
+    RTKit: RTKit-2784.140.9.release - Client: AppleSMCFirmware_H15-5204.140.29.d37.REL
+
+    """
+
     /// The classic "3-minute" panic of a missing battery temperature sensor.
     static let thermalmonitordTG0BReason = """
     panic(cpu 1 caller 0xfffffff000000000): userspace watchdog timeout: no successful checkins from thermalmonitord in 180 seconds

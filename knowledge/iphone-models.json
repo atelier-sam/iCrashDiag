@@ -57,6 +57,11 @@
     "iPhone17,2": { "name": "iPhone 16 Pro Max", "chip": "A18 Pro", "year": 2024, "sensors": ["mic1", "mic2", "mic3", "als", "prox", "lidar"] },
     "iPhone17,3": { "name": "iPhone 16", "chip": "A18", "year": 2024, "sensors": ["mic1", "mic2", "mic3", "als", "prox"] },
     "iPhone17,4": { "name": "iPhone 16 Plus", "chip": "A18", "year": 2024, "sensors": ["mic1", "mic2", "mic3", "als", "prox"] },
-    "iPhone17,5": { "name": "iPhone 16e", "chip": "A16 Bionic", "year": 2025, "sensors": ["mic1", "mic2", "als", "prox"] }
+    "iPhone17,5": { "name": "iPhone 16e", "chip": "A16 Bionic", "year": 2025, "sensors": ["mic1", "mic2", "als", "prox"] },
+    "iPhone18,1": { "name": "iPhone 17 Pro", "chip": "A19 Pro", "year": 2025, "sensors": ["mic1", "mic2", "mic3", "als", "prox", "lidar"] },
+    "iPhone18,2": { "name": "iPhone 17 Pro Max", "chip": "A19 Pro", "year": 2025, "sensors": ["mic1", "mic2", "mic3", "als", "prox", "lidar"] },
+    "iPhone18,3": { "name": "iPhone 17", "chip": "A19", "year": 2025, "sensors": ["mic1", "mic2", "mic3", "als", "prox"] },
+    "iPhone18,4": { "name": "iPhone Air", "chip": "A19 Pro", "year": 2025, "sensors": ["mic1", "mic2", "als", "prox"] },
+    "iPhone18,5": { "name": "iPhone 17e", "chip": "A19", "year": 2026, "sensors": ["mic1", "mic2", "als", "prox"] }
   }
 }

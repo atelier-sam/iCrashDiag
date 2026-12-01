@@ -1,0 +1,1222 @@
+{
+  "version": "2026.12.01.1",
+  "parts": [
+    {
+      "id": "charge_port_flex",
+      "name_en": "Charge port flex (connector, bottom mic, barometer)",
+      "name_fr": "Nappe de charge (connecteur, micro bas, baromètre)",
+      "pairing": false,
+      "pairing_note_en": null,
+      "pairing_note_fr": null,
+      "bench_test_en": [
+        "Check the flex is seated, not torn or oxidised",
+        "Try a known-good genuine flex (aftermarket flexes often lack the sensors)",
+        "Diode-mode the board connector if the fault persists"
+      ],
+      "bench_test_fr": [
+        "Vérifier que la nappe est bien enfichée, ni déchirée ni oxydée",
+        "Essayer une nappe d'origine saine (les adaptables n'ont souvent pas les capteurs)",
+        "Si la panne reste : mesure en mode diode du connecteur carte"
+      ]
+    },
+    {
+      "id": "front_sensor_flex",
+      "name_en": "Front sensor flex (proximity / ambient light, top of display)",
+      "name_fr": "Nappe capteurs avant (proximité / luminosité, haut d'écran)",
+      "pairing": true,
+      "pairing_note_en": "After a swap, True Tone and auto-brightness stay off unless a genuine part is paired with Apple's Repair Assistant / System Configuration; check it was transferred after a screen job.",
+      "pairing_note_fr": "Après échange, True Tone et luminosité auto restent coupés sans pièce d'origine appairée par l'outil Apple (Assistant de réparation / System Configuration) ; vérifier qu'elle a bien été transférée après un changement d'écran.",
+      "bench_test_en": [
+        "Unplug the front sensor flex: the panic code should change or the reboots stop",
+        "Look for a tear or liquid at the top of the display",
+        "Try a known-good flex"
+      ],
+      "bench_test_fr": [
+        "Débrancher la nappe capteurs avant : le code change ou les redémarrages cessent",
+        "Chercher une déchirure ou du liquide en haut d'écran",
+        "Essayer une nappe saine"
+      ]
+    },
+    {
+      "id": "battery",
+      "name_en": "Battery (gauge / data line)",
+      "name_fr": "Batterie (jauge / ligne de données)",
+      "pairing": true,
+      "pairing_note_en": "A non-genuine battery often lacks the gauge data the SMC requires and keeps the panic; a genuine battery shows \"unknown part\" until paired by Apple's tool.",
+      "pairing_note_fr": "Une batterie non d'origine n'envoie souvent pas les données de jauge exigées et garde la panne ; une batterie d'origine affiche « pièce inconnue » tant qu'elle n'est pas appairée par l'outil Apple.",
+      "bench_test_en": [
+        "Check the battery connector and its pins",
+        "Try a known-good battery",
+        "If it persists after liquid damage: PMIC / data line on the board"
+      ],
+      "bench_test_fr": [
+        "Vérifier le connecteur batterie et ses broches",
+        "Essayer une batterie saine",
+        "Si la panne reste après oxydation : PMIC / ligne de données sur la carte"
+      ]
+    },
+    {
+      "id": "wireless_coil",
+      "name_en": "Wireless charge coil (back glass)",
+      "name_fr": "Bobine de recharge sans fil (dos vitré)",
+      "pairing": true,
+      "pairing_note_en": "The coil flex carries a sensor paired to the phone: another back glass or coil reproduces the panic; only a genuine Apple back glass (Self Service Repair) run through System Configuration clears it.",
+      "pairing_note_fr": "La nappe de la bobine porte un capteur appairé au téléphone : un autre dos ou une autre bobine reproduit la panne ; seul un dos Apple d'origine (Self Service Repair) passé par System Configuration la règle.",
+      "bench_test_en": [
+        "Try a MagSafe / Qi charge: no charge confirms",
+        "Ask whether the back glass was replaced",
+        "Inspect and reseat the coil flex and its board connector"
+      ],
+      "bench_test_fr": [
+        "Essayer une charge MagSafe / Qi : pas de charge = confirmation",
+        "Demander si le dos a été changé",
+        "Inspecter et réenficher la nappe de la bobine et son connecteur carte"
+      ]
+    },
+    {
+      "id": "power_flex",
+      "name_en": "Power button flex",
+      "name_fr": "Nappe power (bouton latéral)",
+      "pairing": false,
+      "pairing_note_en": null,
+      "pairing_note_fr": null,
+      "bench_test_en": [
+        "Check the power flex for tears or liquid",
+        "Try a known-good flex"
+      ],
+      "bench_test_fr": [
+        "Vérifier la nappe power : déchirure, liquide",
+        "Essayer une nappe saine"
+      ]
+    },
+    {
+      "id": "power_flash_flex",
+      "name_en": "Power / flash flex (rear microphone)",
+      "name_fr": "Nappe power / flash (micro arrière)",
+      "pairing": false,
+      "pairing_note_en": null,
+      "pairing_note_fr": null,
+      "bench_test_en": [
+        "Check the power / flash flex",
+        "Try a known-good flex"
+      ],
+      "bench_test_fr": [
+        "Vérifier la nappe power / flash",
+        "Essayer une nappe saine"
+      ]
+    },
+    {
+      "id": "logic_board_sandwich",
+      "name_en": "Logic board — sandwich separation",
+      "name_fr": "Carte mère — décollement du sandwich",
+      "pairing": false,
+      "pairing_note_en": null,
+      "pairing_note_fr": null,
+      "bench_test_en": [
+        "No flex explains it: the SoC does not reach a component on the other board (gyroscope / interposer)",
+        "Board-level repair (reball / interposer)"
+      ],
+      "bench_test_fr": [
+        "Aucune nappe n'explique la panne : le SoC n'atteint plus un composant de l'autre carte (gyroscope / interposeur)",
+        "Réparation niveau carte (rebillage / interposeur)"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "models": [
+        "iPhone14,4",
+        "iPhone14,5",
+        "iPhone14,2",
+        "iPhone14,3"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260218184337/https://repair.wiki/w/How_To_Fix_an_iPhone_13_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "0x1800 = charge port + front sensor flex together (iFixit, repair.wiki).",
+      "note_fr": null,
+      "research_id": "smc-13series-0x800",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x800",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone14,4",
+        "iPhone14,5",
+        "iPhone14,2",
+        "iPhone14,3"
+      ],
+      "part": "front_sensor_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260218184337/https://repair.wiki/w/How_To_Fix_an_iPhone_13_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://discussions.apple.com/thread/256049636 (similar-question log: iPhone14,3 d64 word1 0x1000)"
+      ],
+      "note_en": "An older revision of the iFixit table gave 0x10000 for this part; the current revision (2026-11-25, rev 2817786) says 0x1000. Replacing the front sensor assembly loses True Tone and auto-brightness even with a genuine Apple screen unless paired (Repair Assistant / System Configuration with genuine parts); Face ID disabled unless iOS 15.2+ (iFixit).",
+      "note_fr": null,
+      "research_id": "smc-13series-0x1000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x1000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone14,4",
+        "iPhone14,5",
+        "iPhone14,2",
+        "iPhone14,3"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260218184337/https://repair.wiki/w/How_To_Fix_an_iPhone_13_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "Serialized battery: a non-Apple or unpaired battery shows the non-genuine message unless it is a genuine Apple battery paired via Repair Assistant / System Configuration.",
+      "note_fr": null,
+      "research_id": "smc-13series-0x4000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x4000",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone14,4"
+      ],
+      "part": "logic_board_sandwich",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260218184337/https://repair.wiki/w/How_To_Fix_an_iPhone_13_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "0xc00 = bottom board + charge port flex (repair.wiki).",
+      "note_fr": null,
+      "research_id": "smc-13mini-0x400",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x400",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone14,6"
+      ],
+      "part": "power_flex",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://www.ifixit.com/Answers/View/928964"
+      ],
+      "note_en": "No repair outcome in the thread; the owner also had a 0 % battery reading after a battery swap.",
+      "note_fr": null,
+      "research_id": "smc-se3-0x10000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x10000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone14,7",
+        "iPhone14,8"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260302224647/https://repair.wiki/w/How_To_Fix_an_iPhone_14_That_Randomly_Restarts (unplug test: 'Charging Port unplugged ... Panic Log Code 0x100000')",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": null,
+      "note_fr": null,
+      "research_id": "smc-14-0x100000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x100000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone14,7",
+        "iPhone14,8"
+      ],
+      "part": "front_sensor_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260302224647/https://repair.wiki/w/How_To_Fix_an_iPhone_14_That_Randomly_Restarts (unplug test: 'Proximity Flex unplugged ... 0x200000', log screenshot iPhone14,8)",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://www.ifixit.com/Answers/View/828588 (repair outcome: wet proximity flex replaced, fixed, on a 0x600000 phone)"
+      ],
+      "note_en": "SAME value means the wireless charge coil on iPhone 15 / 15 Plus and the charge port on iPhone 16 Pro: never decode without the model. Front sensor assembly: True Tone / auto-brightness lost unless paired with genuine parts (Repair Assistant / System Configuration).",
+      "note_fr": null,
+      "research_id": "smc-14-0x200000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x200000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone14,7",
+        "iPhone14,8"
+      ],
+      "part": "wireless_coil",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260302224647/https://repair.wiki/w/How_To_Fix_an_iPhone_14_That_Randomly_Restarts (unplug test: 'Back Glass unplugged ... 0x400000')",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://www.ifixit.com/Answers/View/828588 (2025 case: aftermarket coil + back glass swapped, 0x400000 persists)"
+      ],
+      "note_en": "The coil cable carries a sensor paired/calibrated to the phone: another back glass or coil gives the same panic unless it is a genuine Apple part (Self Service Repair) followed by System Configuration / Repair Assistant (iFixit).",
+      "note_fr": null,
+      "research_id": "smc-14-0x400000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x400000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone14,7",
+        "iPhone14,8"
+      ],
+      "part": "battery",
+      "alternatives": [
+        "charge_port_flex",
+        "wireless_coil"
+      ],
+      "certainty": "disputed",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed (battery)",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49 (battery communication)",
+        "https://web.archive.org/web/20260302224647/https://repair.wiki/w/How_To_Fix_an_iPhone_14_That_Randomly_Restarts (battery, or taptic engine + charge port)",
+        "https://www.ifixit.com/Answers/View/828588 (iFixit moderators: 0x500000 is likely charge port 0x100000 + coil 0x400000, battery probably 0x50000)",
+        "https://www.ifixit.com/Answers/View/967789 (unresolved case on d28)"
+      ],
+      "note_en": "0x500000 = 0x400000 | 0x100000 in binary. No repair outcome either way. If the battery is swapped: serialized battery (pairing needed to avoid the non-genuine message).",
+      "note_fr": null,
+      "research_id": "smc-14-0x500000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x500000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone14,7",
+        "iPhone14,8"
+      ],
+      "part": "front_sensor_flex",
+      "alternatives": [
+        "wireless_coil"
+      ],
+      "certainty": "disputed",
+      "sources": [
+        "https://web.archive.org/web/20260302224647/https://repair.wiki/w/How_To_Fix_an_iPhone_14_That_Randomly_Restarts (wireless flex + proximity flex)",
+        "https://web.archive.org/web/20251016225125/https://repair.wiki/w/IPhone_Panic_Bitmask_(13_and_up)",
+        "https://www.ifixit.com/Answers/View/828588 (one repair outcome: GPS antenna flex replaced, reboots stopped; another: wet proximity flex replaced, fixed)"
+      ],
+      "note_en": "Coil and front sensor are paired parts (see 0x400000 / 0x200000).",
+      "note_fr": null,
+      "research_id": "smc-14-0x600000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x600000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone14,7",
+        "iPhone14,8"
+      ],
+      "part": "logic_board_sandwich",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20260302224647/https://repair.wiki/w/How_To_Fix_an_iPhone_14_That_Randomly_Restarts"
+      ],
+      "note_en": "On iPhone 14 Pro the same value is the gyroscope across the sandwich (documented, see smc-14pro-0x20000).",
+      "note_fr": null,
+      "research_id": "smc-14-0x20000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x20000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone15,2",
+        "iPhone15,3"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260302134302/https://repair.wiki/w/How_To_Fix_an_iPhone_14_Pro_That_Randomly_Restarts (log screenshot iPhone15,3 0x41)",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "Serialized battery: non-genuine message unless a genuine Apple battery is paired (Repair Assistant / System Configuration).",
+      "note_fr": null,
+      "research_id": "smc-14pro-0x41",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x41",
+        "slot": 0
+      }
+    },
+    {
+      "models": [
+        "iPhone15,2",
+        "iPhone15,3"
+      ],
+      "part": "logic_board_sandwich",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260302134302/https://repair.wiki/w/How_To_Fix_an_iPhone_14_Pro_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "0xa0000 = sandwich + front sensor flex (repair.wiki).",
+      "note_fr": null,
+      "research_id": "smc-14pro-0x20000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x20000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone15,2",
+        "iPhone15,3"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260302134302/https://repair.wiki/w/How_To_Fix_an_iPhone_14_Pro_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "0xc0000 = charge port + front sensor (iFixit, repair.wiki with log screenshot; iPad Rehab labels 0xc0000 'prox flex / power button', inconsistent with its own bits).",
+      "note_fr": null,
+      "research_id": "smc-14pro-0x40000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x40000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone15,2",
+        "iPhone15,3"
+      ],
+      "part": "front_sensor_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260302134302/https://repair.wiki/w/How_To_Fix_an_iPhone_14_Pro_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "SAME value is the charge port / air pressure sensor on iPhone 15 / 15 Plus and iPhone 16 / 16 Plus. Front sensor assembly: True Tone / auto-brightness lost unless paired with genuine parts.",
+      "note_fr": null,
+      "research_id": "smc-14pro-0x80000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x80000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone15,2",
+        "iPhone15,3"
+      ],
+      "part": "power_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260302134302/https://repair.wiki/w/How_To_Fix_an_iPhone_14_Pro_That_Randomly_Restarts",
+        "https://www.ifixit.com/Answers/View/880885 (repair outcome: power button flex of an 'OEM' housing swapped, panic gone)"
+      ],
+      "note_en": "iPad Rehab writes 0x10000 for the power button flex (likely a dropped zero: its own combo 0x1c0000 needs 0x100000). 0x180000 = front sensor + power button, 0x140000 = power button + charge port, 0x1c0000 = all three (repair.wiki).",
+      "note_fr": null,
+      "research_id": "smc-14pro-0x100000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x100000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone15,4",
+        "iPhone15,5"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://www.ifixit.com/Answers/View/910798 (d37 log; one answer says charge port, the other says battery per the iFixit table; no outcome)"
+      ],
+      "note_en": "Same code = battery on iPhone 15 Pro, documented with a repair outcome (smc-15pro-0xa1); for the non-Pro only the iFixit table states it. Serialized battery (pairing needed with genuine Apple battery).",
+      "note_fr": null,
+      "research_id": "smc-15-0xa1",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0xa1",
+        "slot": 0
+      }
+    },
+    {
+      "models": [
+        "iPhone15,4",
+        "iPhone15,5"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20251205093842/https://repair.wiki/w/How_To_Fix_an_iPhone_15_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "0x280000 = coil + charge port, 0x380000 = coil + charge port + front sensor (repair.wiki).",
+      "note_fr": null,
+      "research_id": "smc-15-0x80000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x80000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone15,4",
+        "iPhone15,5"
+      ],
+      "part": "front_sensor_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20251205093842/https://repair.wiki/w/How_To_Fix_an_iPhone_15_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "Front sensor assembly: True Tone / auto-brightness lost unless paired with genuine parts.",
+      "note_fr": null,
+      "research_id": "smc-15-0x100000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x100000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone15,4",
+        "iPhone15,5"
+      ],
+      "part": "wireless_coil",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20251205093842/https://repair.wiki/w/How_To_Fix_an_iPhone_15_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://discussions.apple.com/thread/256049636 (iPhone15,4, non-original screen AND back cover, reboots after iOS 18.4.1; no repair outcome)",
+        "https://support.apple.com/en-lb/104905 (Apple: iPhone 15 back glass, Repair Assistant recommended)"
+      ],
+      "note_en": "This is the 2026-12-01 failure: KB said 'Proximity sensor'. On iPhone 14 the same value IS the front sensor flex, on 15 Pro it is disputed (prox per repair.wiki), on 16 Pro it is the charge port. The coil cable carries a sensor paired/calibrated to the phone: an aftermarket or donor back glass/coil keeps the panic unless it is a genuine Apple part followed by System Configuration / Repair Assistant (iFixit). Apple's iPhone 15 back glass procedure recommends Repair Assistant and warns wireless charging may be slow or not work after an improper replacement.",
+      "note_fr": null,
+      "research_id": "smc-15-0x200000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x200000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone16,1",
+        "iPhone16,2"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260327022811/https://repair.wiki/w/How_To_Fix_an_iPhone_15_Pro_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260218062341/https://repair.wiki/w/IPhone_15_Pro_Stuck_at_1_Percent_Charging_and_No_Battery_Data_0xa1_Panic_Log_Code",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://www.ifixit.com/Answers/View/943079 (repair outcome: battery replaced, problem solved, iPhone16,1)"
+      ],
+      "note_en": "Serialized battery (genuine Apple battery + Repair Assistant to avoid the non-genuine message).",
+      "note_fr": null,
+      "research_id": "smc-15pro-0xa1",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0xa1",
+        "slot": 0
+      }
+    },
+    {
+      "models": [
+        "iPhone16,1",
+        "iPhone16,2"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260327022811/https://repair.wiki/w/How_To_Fix_an_iPhone_15_Pro_That_Randomly_Restarts (photo: 15 Pro Max with charge port unplugged gives 0x300000)",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "0x700000 = charge port + coil (repair.wiki). Because the port owns two bits, do not split 0x300000 into two parts on this model.",
+      "note_fr": null,
+      "research_id": "smc-15pro-0x300000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x300000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone16,1",
+        "iPhone16,2"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [
+        "front_sensor_flex"
+      ],
+      "certainty": "disputed",
+      "sources": [
+        "https://web.archive.org/web/20260327022811/https://repair.wiki/w/How_To_Fix_an_iPhone_15_Pro_That_Randomly_Restarts ('0x300000 (and or 0x100000) - Charging Port Flex')",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49 ('15 Pro: 0x100000 Proximity Flex')"
+      ],
+      "note_en": "If the front sensor flex is replaced: paired part (True Tone / auto-brightness).",
+      "note_fr": null,
+      "research_id": "smc-15pro-0x100000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x100000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone16,1",
+        "iPhone16,2"
+      ],
+      "part": "front_sensor_flex",
+      "alternatives": [],
+      "certainty": "disputed",
+      "sources": [
+        "https://web.archive.org/web/20260327022811/https://repair.wiki/w/How_To_Fix_an_iPhone_15_Pro_That_Randomly_Restarts ('0x200000 - It's the Proximity Flex', 0x600000 = prox + coil)"
+      ],
+      "note_en": "Disputed because iFixit and repair.wiki give the charge port as 0x300000 (which contains this bit) and iPad Rehab puts the proximity flex at 0x100000. Single primary source for prox. Front sensor assembly is paired (True Tone / auto-brightness).",
+      "note_fr": null,
+      "research_id": "smc-15pro-0x200000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x200000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone16,1",
+        "iPhone16,2"
+      ],
+      "part": "wireless_coil",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260327022811/https://repair.wiki/w/How_To_Fix_an_iPhone_15_Pro_That_Randomly_Restarts (log example 'due to the wireless charging flex being unplugged')",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://support.apple.com/en-ie/104886 (Apple: 15 Pro back glass requires System Configuration)"
+      ],
+      "note_en": "Coil sensor paired/calibrated: genuine Apple back glass + System Configuration / Repair Assistant needed (iFixit); Apple's 15 Pro back glass procedure requires System Configuration.",
+      "note_fr": null,
+      "research_id": "smc-15pro-0x400000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x400000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone17,3",
+        "iPhone17,4"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20260219094230/https://repair.wiki/w/How_To_Fix_an_iPhone_16_That_Randomly_Restarts"
+      ],
+      "note_en": "Serialized battery (genuine Apple battery + Repair Assistant).",
+      "note_fr": null,
+      "research_id": "smc-16-169",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0xa9",
+        "slot": 0
+      }
+    },
+    {
+      "models": [
+        "iPhone17,3",
+        "iPhone17,4"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://web.archive.org/web/20260219094230/https://repair.wiki/w/How_To_Fix_an_iPhone_16_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260312004729/https://repair.wiki/w/3_min_reboot_iPhone_16_panic_log_-_524288"
+      ],
+      "note_en": "Two repair.wiki pages by different authors; no iFixit / iPad Rehab entry for the iPhone 16. 1572864 (0x180000) also = charge port / air sensor (repair.wiki, log screenshot).",
+      "note_fr": null,
+      "research_id": "smc-16-0x80000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x80000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone17,3",
+        "iPhone17,4"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20260219094230/https://repair.wiki/w/How_To_Fix_an_iPhone_16_That_Randomly_Restarts ('iPhone 16 Air Pressure Sensor. If not connected or damaged, it will cause panic log 1572864')"
+      ],
+      "note_en": "The port assembly owns 0x80000 and 0x100000 on this model: do not split 0x180000 into two parts.",
+      "note_fr": null,
+      "research_id": "smc-16-0x180000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x180000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone17,3",
+        "iPhone17,4"
+      ],
+      "part": "wireless_coil",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20260219094230/https://repair.wiki/w/How_To_Fix_an_iPhone_16_That_Randomly_Restarts (unplug note: 'If you don't have this flex plugged in, it will cause 3 min restarts with panic log 2097152')"
+      ],
+      "note_en": "3670016 (0x380000) = charge port + coil, or sandwich / CPU separation (repair.wiki test point, OL). Same paired-coil caveat as iPhone 14/15 is expected but not stated by a source for the 16; use genuine back glass + Repair Assistant.",
+      "note_fr": null,
+      "research_id": "smc-16-0x200000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x200000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone17,1",
+        "iPhone17,2"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_SMC_Panic_Assertion_Failed",
+        "https://web.archive.org/web/20260105005504/https://repair.wiki/w/How_To_Fix_an_iPhone_16_Pro_That_Randomly_Restarts",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://www.ifixit.com/Answers/View/957760 (liquid-damaged 16 Pro Max, no outcome)"
+      ],
+      "note_en": null,
+      "note_fr": null,
+      "research_id": "smc-16pro-0x300000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x300000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone17,1",
+        "iPhone17,2"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20260105005504/https://repair.wiki/w/How_To_Fix_an_iPhone_16_Pro_That_Randomly_Restarts ('3145728 and 2097152 ... related to the Charging Port Flex')",
+        "https://www.ifixit.com/Answers/View/959101 (unresolved case)"
+      ],
+      "note_en": null,
+      "note_fr": null,
+      "research_id": "smc-16pro-0x200000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x200000",
+        "slot": 1
+      }
+    },
+    {
+      "models": [
+        "iPhone17,1",
+        "iPhone17,2"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20260105005504/https://repair.wiki/w/How_To_Fix_an_iPhone_16_Pro_That_Randomly_Restarts"
+      ],
+      "note_en": "Serialized battery (genuine Apple battery + Repair Assistant).",
+      "note_fr": null,
+      "research_id": "smc-16pro-169",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0xa9",
+        "slot": 0
+      }
+    },
+    {
+      "models": [
+        "iPhone18,1",
+        "iPhone18,2"
+      ],
+      "part": "wireless_coil",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20251116033051/https://repair.wiki/w/How_To_Fix_an_iPhone_17_Pro_That_Randomly_Restarts"
+      ],
+      "note_en": "Expected paired coil as on earlier models; not stated by a source for the 17 Pro.",
+      "note_fr": null,
+      "research_id": "smc-17pro-0x800000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x800000",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone18,1",
+        "iPhone18,2"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20251116033051/https://repair.wiki/w/How_To_Fix_an_iPhone_17_Pro_That_Randomly_Restarts"
+      ],
+      "note_en": "Port owns two bits (0x400000 | 0x200000) on this model.",
+      "note_fr": null,
+      "research_id": "smc-17pro-0x600000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x600000",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone18,4"
+      ],
+      "part": "wireless_coil",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20251116033748/https://repair.wiki/w/How_To_Fix_an_iPhone_17_Air_That_Randomly_Restarts"
+      ],
+      "note_en": "Expected paired coil; not stated by a source for the Air.",
+      "note_fr": null,
+      "research_id": "smc-air-0x2000000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x2000000",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone18,4"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20251116033748/https://repair.wiki/w/How_To_Fix_an_iPhone_17_Air_That_Randomly_Restarts"
+      ],
+      "note_en": "Internally inconsistent: 0x3800000 contains the coil bit 0x2000000. Either the port also silences the coil sensor or one value is wrong.",
+      "note_fr": null,
+      "research_id": "smc-air-0x3800000",
+      "signal": {
+        "kind": "smc_word",
+        "value": "0x3800000",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone16,1"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://github.com/acidanthera/VirtualSMC/blob/master/Docs/SMCSensorKeys.txt (TB0T = Battery temp on Apple SMCs)",
+        "https://www.ifixit.com/Answers/View/943079 (iPhone16,1 'TB0T SBAU' + 161: battery replaced, solved)"
+      ],
+      "note_en": "Companion tag SBAU seen with it; its meaning is not documented. TAOC (iPhone17,2, with 2097152) and TAOJ/TAOP (one 2026 log, one forum speculation) are undecoded: record them, do not map them. Serialized battery.",
+      "note_fr": null,
+      "research_id": "smckey-TB0T",
+      "signal": {
+        "kind": "smc_key",
+        "value": "TB0T",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone11,2",
+        "iPhone11,4",
+        "iPhone11,6",
+        "iPhone11,8",
+        "iPhone12,1",
+        "iPhone12,3",
+        "iPhone12,5",
+        "iPhone12,8",
+        "iPhone13,1",
+        "iPhone13,2",
+        "iPhone13,3",
+        "iPhone13,4"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_Kernel_Panics",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://web.archive.org/web/20251208012434/https://repair.wiki/w/How_To_Fix_an_iPhone_XS_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260320060027/https://repair.wiki/w/How_To_Fix_an_iPhone_11_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260310122432/https://repair.wiki/w/How_To_Fix_an_iPhone_12_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260206220051/https://repair.wiki/w/How_To_Fix_an_iPhone_SE_2020_That_Randomly_Restarts",
+        "https://www.ifixit.com/Answers/View/811328 (SE 2 mic1 case)"
+      ],
+      "note_en": "From the iPhone 13 family on, required-sensor faults are reported as SMC BSC failure bit codes, not names (repair.wiki bitmask page).",
+      "note_fr": null,
+      "research_id": "ms-mic1",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "mic1",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone11,2",
+        "iPhone11,4",
+        "iPhone11,6",
+        "iPhone11,8",
+        "iPhone12,1",
+        "iPhone12,3",
+        "iPhone12,5",
+        "iPhone12,8",
+        "iPhone13,1",
+        "iPhone13,2",
+        "iPhone13,3",
+        "iPhone13,4"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_Kernel_Panics",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://web.archive.org/web/20251208012434/https://repair.wiki/w/How_To_Fix_an_iPhone_XS_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260320060027/https://repair.wiki/w/How_To_Fix_an_iPhone_11_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260310122432/https://repair.wiki/w/How_To_Fix_an_iPhone_12_That_Randomly_Restarts",
+        "https://www.ifixit.com/Answers/View/869455 (iPhone 12 Prs0)",
+        "https://www.ifixit.com/Answers/View/645543 (iPhone 11, volume flex case)"
+      ],
+      "note_en": null,
+      "note_fr": null,
+      "research_id": "ms-prs0",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "Prs0",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone12,1",
+        "iPhone12,3",
+        "iPhone12,5"
+      ],
+      "part": "power_flash_flex",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_Kernel_Panics",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://web.archive.org/web/20260320060027/https://repair.wiki/w/How_To_Fix_an_iPhone_11_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260218070147/https://repair.wiki/w/How_To_Fix_an_iPhone_11_Pro_That_Randomly_Restarts",
+        "https://www.ifixit.com/Answers/View/645543 (outcome in comments: power button flex replaced, mic2 gone)",
+        "https://www.ifixit.com/Answers/View/770966 (11 Pro Max: board fault, then another upper flex after the power flex)"
+      ],
+      "note_en": "Generic sources (iFixit, iPad Rehab) also give mic2 = power/flash flex for other models, but only the 11 family has model-specific pages and outcomes.",
+      "note_fr": null,
+      "research_id": "ms-mic2-11",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "mic2",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone11,2",
+        "iPhone11,4",
+        "iPhone11,6",
+        "iPhone11,8",
+        "iPhone12,1",
+        "iPhone12,8",
+        "iPhone13,1",
+        "iPhone13,2",
+        "iPhone13,3",
+        "iPhone13,4"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_Kernel_Panics",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://web.archive.org/web/20251208012434/https://repair.wiki/w/How_To_Fix_an_iPhone_XS_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260320060027/https://repair.wiki/w/How_To_Fix_an_iPhone_11_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260310122432/https://repair.wiki/w/How_To_Fix_an_iPhone_12_That_Randomly_Restarts",
+        "https://www.ifixit.com/Answers/View/743040 (12 mini; commenter: battery replaced, solved)"
+      ],
+      "note_en": "Serialized battery.",
+      "note_fr": null,
+      "research_id": "ms-tg0b-tg0v",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "TG0B",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone11,2",
+        "iPhone11,4",
+        "iPhone11,6",
+        "iPhone11,8",
+        "iPhone12,1",
+        "iPhone12,8",
+        "iPhone13,1",
+        "iPhone13,2",
+        "iPhone13,3",
+        "iPhone13,4"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_Kernel_Panics",
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49",
+        "https://web.archive.org/web/20251208012434/https://repair.wiki/w/How_To_Fix_an_iPhone_XS_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260320060027/https://repair.wiki/w/How_To_Fix_an_iPhone_11_That_Randomly_Restarts",
+        "https://web.archive.org/web/20260310122432/https://repair.wiki/w/How_To_Fix_an_iPhone_12_That_Randomly_Restarts",
+        "https://www.ifixit.com/Answers/View/743040 (12 mini; commenter: battery replaced, solved)"
+      ],
+      "note_en": "Serialized battery.",
+      "note_fr": null,
+      "research_id": "ms-tg0b-tg0v",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "TG0V",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone12,3",
+        "iPhone12,5"
+      ],
+      "part": "battery",
+      "alternatives": [
+        "charge_port_flex"
+      ],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_Kernel_Panics",
+        "https://web.archive.org/web/20260218070147/https://repair.wiki/w/How_To_Fix_an_iPhone_11_Pro_That_Randomly_Restarts"
+      ],
+      "note_en": "Serialized battery.",
+      "note_fr": null,
+      "research_id": "ms-tg0b-tg0v-11pro",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "TG0B",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone12,3",
+        "iPhone12,5"
+      ],
+      "part": "battery",
+      "alternatives": [
+        "charge_port_flex"
+      ],
+      "certainty": "documented",
+      "sources": [
+        "https://www.ifixit.com/Wiki/iPhone_Kernel_Panics",
+        "https://web.archive.org/web/20260218070147/https://repair.wiki/w/How_To_Fix_an_iPhone_11_Pro_That_Randomly_Restarts"
+      ],
+      "note_en": "Serialized battery.",
+      "note_fr": null,
+      "research_id": "ms-tg0b-tg0v-11pro",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "TG0V",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "*"
+      ],
+      "part": "battery",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49"
+      ],
+      "note_en": "checkpanicfull repeats it but is an aggregator, not an independent source. Serialized battery.",
+      "note_fr": null,
+      "research_id": "ms-tb0v",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "TB0V",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "iPhone13,1",
+        "iPhone13,2",
+        "iPhone13,3",
+        "iPhone13,4"
+      ],
+      "part": "charge_port_flex",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://web.archive.org/web/20260310122432/https://repair.wiki/w/How_To_Fix_an_iPhone_12_That_Randomly_Restarts"
+      ],
+      "note_en": null,
+      "note_fr": null,
+      "research_id": "ms-eiger-12",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "Eiger",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "*"
+      ],
+      "part": "front_sensor_flex",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49 ('proximity/als -> Front Top Screen Flex')"
+      ],
+      "note_en": "No real log with 'Missing sensor(s): prox' or 'als' found. Only the exact phrase may be matched, never the bare word. Front sensor flex is paired (True Tone / auto-brightness; part of Face ID on X-14).",
+      "note_fr": null,
+      "research_id": "ms-prox-als",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "prox",
+        "slot": null
+      }
+    },
+    {
+      "models": [
+        "*"
+      ],
+      "part": "front_sensor_flex",
+      "alternatives": [],
+      "certainty": "single_source",
+      "sources": [
+        "https://www.ipadrehab.com/article.cfm?ArticleNumber=49 ('proximity/als -> Front Top Screen Flex')"
+      ],
+      "note_en": "No real log with 'Missing sensor(s): prox' or 'als' found. Only the exact phrase may be matched, never the bare word. Front sensor flex is paired (True Tone / auto-brightness; part of Face ID on X-14).",
+      "note_fr": null,
+      "research_id": "ms-prox-als",
+      "signal": {
+        "kind": "missing_sensor",
+        "value": "als",
+        "slot": null
+      }
+    }
+  ]
+}

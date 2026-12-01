@@ -42,7 +42,7 @@ struct KnowledgeBaseTests {
     /// Installed apps ≤ 1.3.x download from the root `knowledge/` folder: it must be an exact
     /// copy of the bundled source. Fix with `bash scripts/sync-knowledge.sh`.
     @Test("root knowledge/ mirror is identical to the bundled knowledge base",
-          arguments: ["version.json", "panic-patterns.json", "iphone-models.json", "components.json"])
+          arguments: ["version.json", "panic-patterns.json", "iphone-models.json", "components.json", "part-reference.json"])
     func mirrorIsIdentical(file: String) throws {
         let source = try Data(contentsOf: Fixtures.bundledKnowledge.appendingPathComponent(file))
         let mirror = try Data(contentsOf: Fixtures.repoRoot.appendingPathComponent("knowledge").appendingPathComponent(file))

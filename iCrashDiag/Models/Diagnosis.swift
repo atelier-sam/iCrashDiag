@@ -13,6 +13,27 @@ struct Diagnosis: Codable, Sendable {
     let relatedPatterns: [String]
     /// Absent from caches written before 1.4.0: `pointsAtHardware` then reads the severity.
     var origin: FaultOrigin? = nil
+    /// How the verdict was reached (absent in caches before the reference table: `.keyword`).
+    var method: Method? = nil
+    /// The log lines that justify the verdict, as a technician would quote them.
+    var evidence: [String]? = nil
+    /// Certainty of the reference line (`.reference` only).
+    var certainty: PartReference.Certainty? = nil
+    /// Where the reference line comes from (`.reference` only).
+    var sources: [String]? = nil
+    /// The part is serialized to the board: only a genuine part paired by Apple's tool clears it.
+    var pairing: Bool? = nil
+
+    enum Method: String, Codable, Sendable {
+        /// Decoded signal found in the reference table for this exact model.
+        case reference
+        /// Decoded signal (SMC code…) that the table does not list for this model: said as such.
+        case undecodedSignal
+        /// Keyword match in the legacy pattern base: an approximate reading, never a part order.
+        case keyword
+    }
+
+    var isApproximate: Bool { (method ?? .keyword) == .keyword }
 
     /// What the hardware verdict counts and what may name a part (`FaultOrigin`).
     var pointsAtHardware: Bool { (origin ?? .legacy(severity)) == .hardware }

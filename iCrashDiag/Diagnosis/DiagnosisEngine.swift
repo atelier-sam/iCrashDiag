@@ -16,6 +16,12 @@ final class DiagnosisEngine: Sendable {
         // Analytics files describe usage, not a fault: never give them a diagnosis.
         guard !crash.category.isTelemetry else { return nil }
 
+        // 1. Decode first. A signal listed for this exact model names the part; the keyword base
+        //    below never overrides it (it said "proximity" then "software" on an iPhone 15 whose
+        //    log named the wireless charge coil, 2026-12-01).
+        let signals = crash.panicString.map(PanicSignalReader.signals(in:)) ?? []
+        if let decoded = referenceDiagnosis(model: crash.deviceModel, signals: signals) { return decoded }
+
         var searchText = ""
 
         // Common fields. A panic is matched on its own description only, never on the fixed
@@ -56,6 +62,12 @@ final class DiagnosisEngine: Sendable {
         // of thermalmonitord that follows is the consequence, not the cause (iFixit kernel-panic
         // table; repair practice). Without this rule a generic "watchdog timeout" pattern won.
         let bySensor = sensorText.isEmpty ? nil : knowledgeBase.bestMatch(in: sensorText)
+        // 2. An SMC code the table does not list for this model: say it, with the code, rather
+        //    than let a generic keyword pattern pretend to know.
+        if bySensor == nil, let undecoded = undecodedSignalDiagnosis(model: crash.deviceModel, signals: signals) {
+            return undecoded
+        }
+        // 3. Legacy keyword base: an approximate reading (`Diagnosis.isApproximate`).
         guard !searchText.isEmpty, let best = bySensor ?? knowledgeBase.bestMatch(in: searchText) else { return nil }
 
         let severity = Severity(rawValue: best.severity) ?? .informational
@@ -70,8 +82,84 @@ final class DiagnosisEngine: Sendable {
             testProcedure: best.testProcedure,
             affectedModels: best.modelsAffected,
             relatedPatterns: best.relatedPatterns,
-            origin: FaultOrigin.resolve(declared: best.origin, severity: severity)
+            origin: FaultOrigin.resolve(declared: best.origin, severity: severity),
+            method: .keyword
         )
+    }
+
+    /// French when the app runs in French (LocalizationShim points `Bundle.main` at the module).
+    static var prefersFrench: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("fr") ?? false }
+
+    /// The verdict from the reference table, or nil when no line explains these signals on this
+    /// model. Several parts for one log (two lines, or a disputed code) are all shown: the first is
+    /// the best-certified, the others are the alternatives to rule out at the bench.
+    func referenceDiagnosis(model: String, signals: [PanicSignal]) -> Diagnosis? {
+        let matches = knowledgeBase.partReference.matches(model: model, signals: signals)
+        guard let first = matches.first else { return nil }
+        let fr = Self.prefersFrench
+        let name: (PartReference.Part) -> String = { fr ? $0.nameFR : $0.nameEN }
+        // Other parts: those of the other matching lines, then the alternatives the first line's
+        // sources name for the same code.
+        let partsByID = Dictionary(knowledgeBase.partReference.parts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var partsInOrder: [PartReference.Part] = []
+        let candidates = matches.map(\.part) + first.entry.alternatives.compactMap { partsByID[$0] }
+        for p in candidates where !partsInOrder.contains(where: { $0.id == p.id }) { partsInOrder.append(p) }
+        let alternatives = partsInOrder.dropFirst().map(name)
+        let note = (fr ? first.entry.noteFR : first.entry.noteEN).map { [$0] } ?? []
+        let replace = fr ? "Remplacer : \(name(first.part))" : "Replace: \(name(first.part))"
+        let rule = alternatives.isEmpty ? [] : [fr ? "Sinon, écarter : " + alternatives.joined(separator: ", ")
+                                                    : "Otherwise rule out: " + alternatives.joined(separator: ", ")]
+        let pairingStep = (fr ? first.part.pairingNoteFR : first.part.pairingNoteEN).map { [$0] } ?? []
+        return Diagnosis(
+            patternID: "ref:\(first.part.id)",
+            title: name(first.part),
+            severity: .hardware,
+            component: name(first.part),
+            confidencePercent: Self.confidence(first.entry.certainty),
+            probabilities: [],
+            repairSteps: [replace] + rule + pairingStep + note,
+            testProcedure: fr ? first.part.benchTestFR : first.part.benchTestEN,
+            affectedModels: first.entry.models,
+            relatedPatterns: [],
+            origin: .hardware,
+            method: .reference,
+            evidence: Array(Set(matches.map(\.signal.evidence))).sorted(),
+            certainty: first.entry.certainty,
+            sources: first.entry.sources,
+            pairing: first.part.pairing
+        )
+    }
+
+    /// An SMC code read from the log that the table does not list for this model. The SMC only
+    /// prints this block when a mandatory sensor stopped answering, so the fault is hardware;
+    /// which part, the table does not know — and the verdict says exactly that, with the code.
+    func undecodedSignalDiagnosis(model: String, signals: [PanicSignal]) -> Diagnosis? {
+        let smc = signals.filter { if case .missingSensor = $0 { return false } else { return true } }
+        guard !smc.isEmpty else { return nil }
+        let fr = Self.prefersFrench
+        let codes = smc.map(\.evidence).joined(separator: " ; ")
+        let modelName = knowledgeBase.modelName(for: model) ?? model
+        return Diagnosis(
+            patternID: "smc:undecoded",
+            title: fr ? "Capteur SMC qui ne répond plus — code non répertorié pour \(modelName)"
+                      : "SMC sensor not answering — code not listed for \(modelName)",
+            severity: .hardware,
+            component: fr ? "Capteur non identifié (SMC)" : "Unidentified sensor (SMC)",
+            confidencePercent: 60,
+            probabilities: [],
+            repairSteps: [fr ? "Chercher le code \(codes) pour \(modelName) dans une table de réparation à jour avant de commander une pièce."
+                             : "Look up \(codes) for \(modelName) in an up-to-date repair table before ordering a part."],
+            testProcedure: [],
+            affectedModels: [model],
+            relatedPatterns: [],
+            origin: .hardware,
+            method: .undecodedSignal,
+            evidence: smc.map(\.evidence)
+        )
+    }
+
+    static func confidence(_ c: PartReference.Certainty) -> Int {
+        switch c { case .documented: 90; case .singleSource: 75; case .disputed: 55 }
     }
 
     /// The same logs with every diagnosis recomputed from this engine's knowledge base
@@ -155,7 +243,8 @@ final class DiagnosisEngine: Sendable {
         let verdictSummary: String
         if let dom = dominant, let top = dominantFrequency {
             // A part is named only for a hardware origin (`FaultOrigin`).
-            verdictSummary = dom.pointsAtHardware
+            // A reference verdict's title IS the part: never "Coil — Coil".
+            verdictSummary = dom.pointsAtHardware && dom.component != dom.title
                 ? "\(top.count)/\(faults.count) crashes: \(dom.title) — \(dom.component)"
                 : "\(top.count)/\(faults.count) crashes: \(dom.title)"
         } else if faults.isEmpty {

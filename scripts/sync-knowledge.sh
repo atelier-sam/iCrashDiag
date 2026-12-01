@@ -13,7 +13,7 @@ racine="$(cd "$(dirname "$0")/.." && pwd)"
 source_dir="${racine}/iCrashDiag/Resources/knowledge"
 miroir="${racine}/knowledge"
 
-for fichier in version.json panic-patterns.json iphone-models.json components.json; do
+for fichier in version.json panic-patterns.json iphone-models.json components.json part-reference.json; do
     cp "${source_dir}/${fichier}" "${miroir}/${fichier}"
 done
 echo "knowledge/ synchronisé depuis iCrashDiag/Resources/knowledge ($(jq -r .version "${miroir}/version.json"))"

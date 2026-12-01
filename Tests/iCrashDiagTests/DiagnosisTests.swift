@@ -117,7 +117,8 @@ struct DiagnosisTests {
     func smcBatteryPanic() throws {
         let crash = try #require(try Fixtures.parse([Fixtures.kernelPanic(reason: Fixtures.smcBatteryReason)]).first)
         let d = try #require(engine.diagnose(crash: crash))
-        #expect(d.patternID == "smc_bsc_failure_tb0t_battery")
+        // Decoded since 2026-12-01: SMC word 169 on an iPhone 16 → the battery line of the table.
+        #expect(d.patternID == "ref:battery")
         #expect(d.severity == .hardware)
     }
 
@@ -141,7 +142,8 @@ struct DiagnosisTests {
         #expect(crash.panicString?.contains("Secure Boot") == false)
         let line = try #require(crash.panicString.flatMap(AnalysisOverview.panicLine))
         #expect(line.hasPrefix("(1 monitored services unresponsive)"))
-        #expect(engine.diagnose(crash: crash)?.patternID == "mic1_missing")
+        // mic1 on an iPhone SE 2 → the charge port flex line of the reference table.
+        #expect(engine.diagnose(crash: crash)?.patternID == "ref:charge_port_flex")
     }
 
     @Test("a JSON body never gives '{' as panic line")
@@ -212,7 +214,7 @@ struct DiagnosisTests {
         #expect(report.totalCrashes == 81)
         #expect(report.telemetryCount == 256)
         #expect(report.hardwareEvents == 81)
-        #expect(report.dominantDiagnosis?.patternID == "smc_bsc_failure_tb0t_battery")
+        #expect(report.dominantDiagnosis?.patternID == "ref:battery")
         #expect(report.categoryBreakdown[CrashCategory.telemetry.rawValue] == nil)
         #expect(report.deviceModels.keys.allSatisfy { $0 != "Unknown" })
     }
@@ -222,8 +224,8 @@ struct DiagnosisTests {
         var files = Array(repeating: Fixtures.kernelPanic(reason: Fixtures.smcBatteryReason), count: 81)
         files += Array(repeating: Fixtures.appCrash(process: "SpringBoard"), count: 2)
         let report = engine.analyzeAll(crashes: try Fixtures.parse(files))
-        #expect(report.dominantDiagnosis?.patternID == "smc_bsc_failure_tb0t_battery")
-        #expect(report.topPatterns.first?.patternID == "smc_bsc_failure_tb0t_battery")
+        #expect(report.dominantDiagnosis?.patternID == "ref:battery")
+        #expect(report.topPatterns.first?.patternID == "ref:battery")
         #expect(report.overallVerdict.summary.hasPrefix("81/83"))
     }
 

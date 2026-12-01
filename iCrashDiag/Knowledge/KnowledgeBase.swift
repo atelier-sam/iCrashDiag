@@ -5,6 +5,8 @@ final class KnowledgeBase: Sendable {
     let models: [String: ModelDefinition]
     let components: [String: ComponentDefinition]
     let version: String
+    /// (model, decoded signal) → part. Consulted BEFORE the keyword patterns (`DiagnosisEngine`).
+    let partReference: PartReference
     /// `patterns[i].keywords`, lowercased and encoded once at load (matching runs once per
     /// log × pattern × keyword).
     private let compiledKeywords: [[Keyword]]
@@ -60,6 +62,7 @@ final class KnowledgeBase: Sendable {
         self.models = directory.flatMap { Self.decode(ModelsFile.self, $0, "iphone-models.json")?.models } ?? [:]
         self.components = directory.flatMap { Self.decode(ComponentsFile.self, $0, "components.json")?.components } ?? [:]
         self.version = directory.flatMap { Self.decode(VersionFile.self, $0, "version.json")?.version } ?? "unknown"
+        self.partReference = directory.flatMap { Self.decode(PartReference.self, $0, "part-reference.json") } ?? .empty
         self.compiledKeywords = patterns.map { $0.keywords.map(Keyword.init) }
     }
 
