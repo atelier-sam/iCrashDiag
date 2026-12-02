@@ -27,8 +27,13 @@ struct SourceName: Equatable, Sendable {
         switch bare {
         case "ifixit.com", "ts.ifixit.com": return "iFixit"
         case "ipadrehab.com": return "iPad Rehab"
-        case "discussions.apple.com": return "Apple Community"
+        case "discussions.apple.com", "communities.apple.com": return "Apple Community"
         case "support.apple.com": return "Apple"
+        // The subreddit says what kind of thread it is (r/mobilerepair = shops, r/iphone = owners).
+        case "reddit.com", "old.reddit.com":
+            let parts = path.split(separator: "/")
+            if parts.count >= 2, parts[0] == "r" { return "Reddit r/\(parts[1])" }
+            return "Reddit"
         default: return bare
         }
     }

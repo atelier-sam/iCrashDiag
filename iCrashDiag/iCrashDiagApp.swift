@@ -90,6 +90,9 @@ struct iCrashDiagApp: App {
             }
         }
 
+        // Real cases: the shops' cases, and own cases not yet accepted by the service.
+        await viewModel.refreshCommunityCases()
+
         // What's New
         let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         if settings.lastSeenVersion != appVersion {

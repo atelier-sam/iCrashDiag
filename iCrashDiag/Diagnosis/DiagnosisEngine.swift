@@ -150,7 +150,8 @@ final class DiagnosisEngine: Sendable {
             certainty: first.entry.certainty,
             sources: first.entry.sources,
             pairing: first.part.pairing,
-            hypotheses: hypotheses.isEmpty ? nil : hypotheses
+            hypotheses: hypotheses.isEmpty ? nil : hypotheses,
+            signal: first.entry.signal
         )
     }
 

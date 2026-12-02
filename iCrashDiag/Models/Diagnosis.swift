@@ -26,6 +26,9 @@ struct Diagnosis: Codable, Sendable {
     /// The possible causes of a decoded code, cheapest to check first (`PartReference.Part.causes`).
     /// Nil for keyword readings and for caches written before 2026-12-02.
     var hypotheses: [Hypothesis]? = nil
+    /// The decoded code of the matched table line (`.reference` only): what real cases are
+    /// matched on (`RealCase.matches`). Nil for keyword readings and caches before 2026-12-02.
+    var signal: PartReference.SignalKey? = nil
 
     struct Hypothesis: Codable, Sendable, Hashable {
         let cause: String

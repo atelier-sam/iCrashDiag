@@ -111,6 +111,8 @@ struct PartReferenceTests {
         #expect(SourceName.parse("https://discussions.apple.com/thread/256049636 (iPhone15,4, no outcome)")?.name == "Apple Community")
         #expect(SourceName.parse("https://www.ipadrehab.com/article.cfm?ArticleNumber=49")?.name == "iPad Rehab")
         #expect(SourceName.parse("iPad Rehab, article 49") == nil)
+        #expect(SourceName.parse("https://www.reddit.com/r/mobilerepair/comments/1goz7fa/")?.name == "Reddit r/mobilerepair")
+        #expect(SourceName.parse("https://communities.apple.com/de/thread/255829902")?.name == "Apple Community")
     }
 
     @Test("same code on an iPhone 14 → front sensor flex: the model decides, not the code alone")

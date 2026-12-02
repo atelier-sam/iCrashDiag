@@ -163,6 +163,17 @@ private struct KnowledgeBaseSettingsTab: View {
             } header: { Text("Updates", bundle: .module) }
 
             Section {
+                Toggle(isOn: $settings.shareCases) { Text("Share my real cases with other shops", bundle: .module) }
+                LabeledContent { Text(viewModel.myCases.count, format: .number) } label: {
+                    Text("Saved on this Mac", bundle: .module)
+                }
+            } header: {
+                Text("Real cases", bundle: .module)
+            } footer: {
+                Text("What you record with « Record what fixed this phone » is sent without the log, the phone's name or the customer: model, code, part, gesture, part fitted, result and month. Cases from a licensed shop are published at once; the others after review.", bundle: .module)
+            }
+
+            Section {
                 HStack {
                     Button("Check for Updates Now") {
                         Task {

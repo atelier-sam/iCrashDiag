@@ -7,6 +7,9 @@ final class KnowledgeBase: Sendable {
     let version: String
     /// (model, decoded signal) → part. Consulted BEFORE the keyword patterns (`DiagnosisEngine`).
     let partReference: PartReference
+    /// Repairs read in public threads (`real-cases.json`), updated with the KB. Shops' cases come
+    /// from the community service and this Mac's own from `CaseStore`, merged by `RealCases`.
+    let realCases: [RealCase]
     /// `patterns[i].keywords`, lowercased and encoded once at load (matching runs once per
     /// log × pattern × keyword).
     private let compiledKeywords: [[Keyword]]
@@ -40,6 +43,11 @@ final class KnowledgeBase: Sendable {
             .appendingPathComponent("iCrashDiag/knowledge", isDirectory: true)
     }
 
+    /// Every file of one KB set: what the OTA download fetches (all or nothing), what the mirror
+    /// test compares. `scripts/sync-knowledge.sh` repeats the list (bash): keep the two in step.
+    static let files = ["version.json", "panic-patterns.json", "iphone-models.json", "components.json",
+                        "part-reference.json", "real-cases.json"]
+
     /// Knowledge base shipped inside the app.
     static var bundledDirectory: URL? {
         Bundle.module.url(forResource: "knowledge", withExtension: nil)
@@ -63,6 +71,7 @@ final class KnowledgeBase: Sendable {
         self.components = directory.flatMap { Self.decode(ComponentsFile.self, $0, "components.json")?.components } ?? [:]
         self.version = directory.flatMap { Self.decode(VersionFile.self, $0, "version.json")?.version } ?? "unknown"
         self.partReference = directory.flatMap { Self.decode(PartReference.self, $0, "part-reference.json") } ?? .empty
+        self.realCases = directory.flatMap { Self.decode(RealCasesFile.self, $0, "real-cases.json")?.cases } ?? []
         self.compiledKeywords = patterns.map { $0.keywords.map(Keyword.init) }
     }
 

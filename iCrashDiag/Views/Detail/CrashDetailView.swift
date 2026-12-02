@@ -10,7 +10,6 @@ struct CrashDetailView: View {
     @State private var showShareSheet = false
     @State private var isSubmittingUnknown = false
     @State private var unknownSubmitted = false
-    @State private var feedbackSent: Bool? = nil   // nil = not sent, true = helpful, false = not helpful
 
     var body: some View {
         ScrollView {
@@ -64,6 +63,9 @@ struct CrashDetailView: View {
                             StepList(steps: diagnosis.testProcedure, numbered: false)
                         }
                     }
+                    if diagnosis.signal != nil {
+                        RealCasesSection(diagnosis: diagnosis, model: crash.deviceModel)
+                    }
                 }
 
                 actions
@@ -74,10 +76,6 @@ struct CrashDetailView: View {
                         highlights: crash.missingSensors + [crash.faultingService].compactMap { $0 }
                     )
                     .frame(minHeight: 240, maxHeight: 480)
-                }
-
-                if let diagnosis = crash.diagnosis, diagnosis.confidencePercent >= 20 {
-                    feedbackRow
                 }
             }
             .padding(.horizontal, PageMetrics.margin)
@@ -188,34 +186,6 @@ struct CrashDetailView: View {
         }
     }
 
-    private var feedbackRow: some View {
-        HStack(spacing: 6) {
-            Text("Did this cause help?", bundle: .module)
-                .font(.system(size: 12.5))
-                .foregroundStyle(Color.inkFaint)
-            if let sent = feedbackSent {
-                Label {
-                    sent ? Text("Helpful", bundle: .module) : Text("Not helpful", bundle: .module)
-                } icon: {
-                    Image(systemName: sent ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
-                }
-                .font(.system(size: 11.5))
-                .foregroundStyle(Color.inkSoft)
-            } else {
-                Button { Task { await sendFeedback(helpful: true) } } label: {
-                    Image(systemName: "hand.thumbsup")
-                }
-                .accessibilityLabel(Text("Helpful", bundle: .module))
-                Button { Task { await sendFeedback(helpful: false) } } label: {
-                    Image(systemName: "hand.thumbsdown")
-                }
-                .accessibilityLabel(Text("Not helpful", bundle: .module))
-            }
-        }
-        .buttonStyle(.borderless)
-        .controlSize(.small)
-    }
-
     // MARK: - Actions
 
     private func submitUnknownPattern() async {
@@ -223,12 +193,6 @@ struct CrashDetailView: View {
         let ok = await CommunityService.shared.submitUnknown(crash)
         isSubmittingUnknown = false
         unknownSubmitted = ok
-    }
-
-    private func sendFeedback(helpful: Bool) async {
-        guard let patternID = crash.diagnosis?.patternID else { return }
-        await CommunityService.shared.submitFeedback(patternID: patternID, helpful: helpful, crash: crash)
-        feedbackSent = helpful
     }
 
     /// Markdown in English: it is read by an AI, not by the customer.

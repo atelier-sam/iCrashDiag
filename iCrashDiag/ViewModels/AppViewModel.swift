@@ -110,6 +110,12 @@ final class AppViewModel {
 
     let licenseService = LicenseService.shared
 
+    /// The cases this shop recorded (`CaseStore.mine`), newest first.
+    private(set) var myCases: [RealCase] = []
+    /// The shops' cases last downloaded from the community service (cached for offline use).
+    private(set) var communityCases: [RealCase] = []
+    let caseStore: CaseStore
+
     /// Injected by the tests and the capture bench: an import there must never write into the
     /// technician's own history.
     private let historyStore: SessionHistoryStore
@@ -161,7 +167,10 @@ final class AppViewModel {
     /// capture, `idevicecrashreport`, the Settings switch, the technician's history.
     init(readDevice: DeviceReader? = nil, captureBackend: (any CaptureBackend)? = nil,
          extractLogs: LogExtractor? = nil, autoCapture: (@MainActor () -> Bool)? = nil,
-         historyStore: SessionHistoryStore = .shared) {
+         historyStore: SessionHistoryStore = .shared, caseStore: CaseStore = .standard) {
+        self.caseStore = caseStore
+        self.myCases = caseStore.mine()
+        self.communityCases = caseStore.community()
         let probe = DeviceProbe()
         self.readDevice = readDevice ?? { udid, kb in probe.probe(udid: udid, knowledgeBase: kb) }
         self.screenMirror = ScreenMirror(backend: captureBackend ?? AVFoundationCaptureBackend())
@@ -958,6 +967,57 @@ final class AppViewModel {
 
     func checkUSBAvailability() {
         usbAvailable = usbService.isAvailable
+    }
+
+    // MARK: - Real cases
+
+    /// Every real case that describes `diagnosis`: this shop's first, then other shops', then the
+    /// forum cases of the KB.
+    func realCases(for diagnosis: Diagnosis) -> [RealCase] {
+        RealCases.matching(diagnosis, in: [myCases, communityCases, knowledgeBase.realCases])
+    }
+
+    /// Records what was done on a phone, then shares it when the shop allows it. The local save
+    /// comes first and never depends on the network: a case not accepted by the service is sent
+    /// again by `refreshCommunityCases()`.
+    func recordCase(_ realCase: RealCase) {
+        do {
+            myCases = try caseStore.save(realCase)
+        } catch {
+            errorMessage = uiString("The case could not be saved: %@", error.localizedDescription)
+            return
+        }
+        guard AppSettings.shared.shareCases else { return }
+        let store = caseStore
+        let key = licenseService.licenseKey
+        let device = LicenseService.deviceId()
+        Task.detached {
+            if await CommunityService.shared.submitCase(realCase, licenseKey: key, deviceID: device) {
+                try? store.markSent(realCase.id)
+            }
+        }
+    }
+
+    func deleteCase(id: String) {
+        myCases = (try? caseStore.delete(id: id)) ?? myCases
+    }
+
+    /// At launch: downloads the shops' cases (the cache stays when offline) and sends again the
+    /// own cases the service has not accepted yet.
+    func refreshCommunityCases() async {
+        if let fresh = await CommunityService.shared.fetchCases() {
+            communityCases = fresh
+            try? caseStore.replaceCommunity(fresh)
+        }
+        guard AppSettings.shared.shareCases else { return }
+        let sent = caseStore.sentIDs()
+        let key = licenseService.licenseKey
+        let device = LicenseService.deviceId()
+        for realCase in myCases where !sent.contains(realCase.id) {
+            if await CommunityService.shared.submitCase(realCase, licenseKey: key, deviceID: device) {
+                try? caseStore.markSent(realCase.id)
+            }
+        }
     }
 
     // MARK: - Knowledge Base reload

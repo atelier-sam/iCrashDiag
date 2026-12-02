@@ -40,6 +40,14 @@ final class AppSettings {
         didSet { defaults.set(autoCaptureLogs, forKey: "autoCaptureLogs") }
     }
 
+    // MARK: - Real cases
+    /// Send the cases the shop records (structured fields only) to the community service.
+    /// On by default (2026-12-02): the base only grows if shops share; the sheet says exactly
+    /// what leaves the Mac, and the switch is in the sheet and in Settings.
+    var shareCases: Bool {
+        didSet { defaults.set(shareCases, forKey: "shareCases") }
+    }
+
     // MARK: - Export
     var exportIncludeRawBody: Bool {
         didSet { defaults.set(exportIncludeRawBody, forKey: "exportIncludeRawBody") }
@@ -67,6 +75,7 @@ final class AppSettings {
         // On by default (Sam, 2026-11-23): a plugged, trusted iPhone is read at once — the app
         // is there to say whether it has a problem.
         self.autoCaptureLogs       = defaults.object(forKey: "autoCaptureLogs") as? Bool ?? true
+        self.shareCases            = defaults.object(forKey: "shareCases") as? Bool ?? true
         self.exportIncludeRawBody  = defaults.object(forKey: "exportIncludeRawBody") as? Bool ?? false
         self.lastSeenVersion               = defaults.string(forKey: "lastSeenVersion") ?? ""
         self.notificationPermissionAsked   = defaults.object(forKey: "notificationPermissionAsked") as? Bool ?? false

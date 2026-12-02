@@ -102,23 +102,57 @@ actor CommunityService {
         return shareURL
     }
 
-    // MARK: - Feedback
+    // MARK: - Real cases
 
-    func submitFeedback(patternID: String, helpful: Bool, crash: CrashLog) async {
-        guard let url = URL(string: "\(baseURL)/feedback") else { return }
+    /// Sends one of the shop's cases. Structured fields only: model, code, part, gesture, kind of
+    /// part, outcome, month. Never the log, the phone's name, a serial or free text.
+    ///
+    /// WHY this replaced « Did this cause help? » (2026-12-02): the yes/no answer came before the
+    /// repair and said nothing of what fixed the phone; in two releases it collected 0 answers.
+    ///
+    /// WHY the licence key travels: the service publishes a case right away only from a licensed
+    /// shop (one shop = one key, counted once); other cases wait for review. It is the key the
+    /// app already sends to `/validate`, over the same HTTPS connection.
+    /// - Returns: true when the service stored it (published or waiting).
+    func submitCase(_ realCase: RealCase, licenseKey: String?, deviceID: String) async -> Bool {
+        guard let url = URL(string: "\(baseURL)/cases") else { return false }
+        var payload: [String: Any] = [
+            "id": realCase.id,
+            "model": realCase.model,
+            "signal": ["kind": realCase.signal.kind.rawValue, "value": realCase.signal.value],
+            "action": realCase.action.rawValue,
+            "part_kind": realCase.partKind.rawValue,
+            "outcome": realCase.outcome.rawValue,
+            "date": realCase.date,
+            "deviceId": deviceID,
+        ]
+        if let part = realCase.part { payload["part"] = part }
+        if let licenseKey { payload["licenseKey"] = licenseKey }
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.timeoutInterval = 8
-        req.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "patternId":   patternID,
-            "helpful":     helpful,
-            "osVersion":   crash.osVersion,
-            "deviceModel": crash.deviceModel,
-        ])
+        req.timeoutInterval = 10
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        guard let (_, response) = try? await URLSession.shared.data(for: req) else { return false }
+        return (response as? HTTPURLResponse)?.statusCode == 200
+    }
 
-        _ = try? await URLSession.shared.data(for: req)
+    /// The shops' published cases. Nil when the service cannot be read: the caller keeps its cache.
+    func fetchCases() async -> [RealCase]? {
+        guard let url = URL(string: "\(baseURL)/cases") else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 10
+        guard let (data, response) = try? await URLSession.shared.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let file = try? JSONDecoder().decode(CommunityCases.self, from: data) else { return nil }
+        // WHY only `atelier`: forum cases come with the KB, where each one carries its thread; a
+        // case labelled otherwise by the service would be shown with a source it does not have.
+        return file.cases.filter { $0.origin == .atelier }
+    }
+
+    private struct CommunityCases: Decodable {
+        let cases: [RealCase]
     }
 
     // MARK: - Payload builders

@@ -9,7 +9,7 @@ enum KBUpdateResult: Sendable {
 actor KnowledgeBaseManager {
     private let remoteBaseURL: URL
     private let localDir: URL
-    private let files = ["version.json", "panic-patterns.json", "iphone-models.json", "components.json", "part-reference.json"]
+    private let files = KnowledgeBase.files
 
     init(repoOwner: String = "ateliersam86", repoName: String = "iCrashDiag") {
         let rawURL = "https://raw.githubusercontent.com/\(repoOwner)/\(repoName)/main/knowledge/"

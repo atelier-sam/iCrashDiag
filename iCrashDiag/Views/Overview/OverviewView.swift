@@ -205,6 +205,13 @@ private struct SynthesisDetails: View {
                 frequency.frame(maxWidth: .infinity)
             }
 
+            // What other repairers did for this code on this model (and the button to record
+            // what fixed this one). Under « What to do »: the causes say what to check first.
+            if let diagnosis = report.dominantDiagnosis, diagnosis.signal != nil,
+               let log = viewModel.crashLogs.first(where: { $0.diagnosis?.patternID == diagnosis.patternID && !viewModel.isLocked($0) }) {
+                RealCasesPanel(diagnosis: diagnosis, model: log.deviceModel)
+            }
+
             // A second recurring hardware cause of restarts is a second fault: it stays in sight.
             let others = overview.shownRestartCauses.filter {
                 $0.patternID != overview.dominant?.patternID && $0.pointsAtHardware
