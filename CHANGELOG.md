@@ -5,6 +5,22 @@ livraison par `scripts/livrer.sh`. Ne pas éditer à la main : la prochaine livr
 Les versions jusqu'à 1.3.1 sont **générées depuis les sujets de commit** (aucun trailer
 n'existait) — elles disent CE QUI a changé, pas POUR QUI.
 
+## [1.5.0] — 2026-12-02
+
+### Nouveautés
+- Un écran qui se lit — Les redémarrages sont comptés à part des erreurs, la barre de gauche liste les téléphones, le verdict tient en une phrase et plus aucun pourcentage inventé ne s'affiche. `analyse` (9609f37)
+- Les journaux regroupés par cause — Les journaux identiques tiennent en une ligne (« 250 × même code, du 29 nov. au 1er déc. »), chacun reste visible en la dépliant ou dans la liste par date. `journaux` (bbc3a83)
+- Les causes possibles d'un code — Un code décodé liste ce qui peut le provoquer, de la nappe débranchée à la pièce elle-même, et chaque source s'ouvre d'un clic. `diagnostic` (b89459d)
+- Cas réels — Sous chaque code décodé, l'app montre ce que d'autres réparateurs ont fait sur le même modèle et si ça a réglé le téléphone, avec la source ; un bouton note ce qui a réglé le vôtre. `cas` (003ab7e)
+
+
+### Correctifs
+- Réparation sans note interne — Les étapes de réparation n'affichent plus la note de mise au point de la table des pièces. `diagnostic` (50a1bf8)
+
+
+### Base de connaissance
+- Pièces compatibles — Les causes possibles ne disent plus qu'une pièce compatible échoue par principe : certaines fonctionnent, l'app propose d'en essayer une autre avant de conclure. `pieces` (ddf7efa)
+
 ## [1.4.0] — 2026-12-01
 
 ### Nouveautés
