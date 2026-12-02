@@ -13,5 +13,14 @@ id = "e547c3f9a0574c729378dfc5a86c4a6c"
 binding = "COMMUNITY"
 id = "9be4e7a2af8d4456b21ea4d60fbd0438"
 
+# Real cases (src/cases.ts). Commented until the database exists, so a licence fix can still be
+# deployed before it: without the binding, POST /cases answers 503 and GET /cases an empty list.
+# With Sam's go: `npx wrangler d1 create icrashdiag-cases`, paste its id below, uncomment, then
+# `npx wrangler d1 execute icrashdiag-cases --remote --file=schema.sql` and deploy.
+# [[d1_databases]]
+# binding = "CASES_DB"
+# database_name = "icrashdiag-cases"
+# database_id = ""
+
 [vars]
 WORKER_ENV = "production"

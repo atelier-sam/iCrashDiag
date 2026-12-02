@@ -1,6 +1,10 @@
+import { handleGetCases, handlePostCase } from "./cases";
+
 export interface Env {
   LICENSES: KVNamespace;
   COMMUNITY?: KVNamespace;
+  /** Real cases (schema.sql). Absent until the database is created: /cases answers 503 / []. */
+  CASES_DB?: D1Database;
   GUMROAD_SECRET: string;
   REVOKE_SECRET: string;
   GUMROAD_CLIENT_ID?: string;
@@ -91,13 +95,31 @@ export default {
       const shareId = url.pathname.slice(6);
       return handleViewShare(shareId, env);
     }
+    // Kept for apps ≤ 1.4.0, which still send the « Did this cause help? » vote. Replaced by
+    // /cases in 1.5.0: the vote said nothing of what fixed the phone.
     if (url.pathname === "/feedback" && request.method === "POST") {
       return handleFeedback(request, env);
+    }
+
+    // Real cases (src/cases.ts, schema.sql)
+    if (url.pathname === "/cases" && request.method === "POST") {
+      return handlePostCase(request, env, (key, deviceId) => activeLicence(env, key, deviceId));
+    }
+    if (url.pathname === "/cases" && request.method === "GET") {
+      return handleGetCases(env);
     }
 
     return json({ error: "Not found" }, 404);
   },
 };
+
+/** The normalised key when it is activated, not revoked, and on `deviceId`; else null. */
+async function activeLicence(env: Env, licenseKey: string, deviceId: string): Promise<string | null> {
+  const key = normalizeKey(licenseKey);
+  if (key.length < 8) return null;
+  const record = await env.LICENSES.get(key, { type: "json" }) as LicenseRecord | null;
+  return record && !record.revoked && record.deviceId === deviceId ? key : null;
+}
 
 async function handleActivate(request: Request, env: Env): Promise<Response> {
   let body: { licenseKey?: string; deviceId?: string; email?: string };

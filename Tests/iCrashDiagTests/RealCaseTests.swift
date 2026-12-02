@@ -122,6 +122,19 @@ struct RealCaseTests {
         #expect(try JSONDecoder().decode(RealCase.self, from: data) == c)
     }
 
+    /// The exact body `GET /cases` returned from the worker run locally (wrangler dev + local D1,
+    /// 2026-12-02): the app must read it as a shop's case.
+    @Test("the service's published list decodes as shops' cases")
+    func serviceResponseDecodes() throws {
+        let body = #"{"cases":[{"id":"61866471-cfe6-4ea4-ad81-5e06e427bb26","model":"iPhone15,4","signal":{"kind":"smc_word","value":"0x200000","slot":null},"part":"wireless_coil","action":"reseat","part_kind":"none","outcome":"fixed","origin":"atelier","source":null,"date":"2026-12"}]}"#
+        struct List: Decodable { let cases: [RealCase] }
+        let list = try JSONDecoder().decode(List.self, from: Data(body.utf8))
+        let c = try #require(list.cases.first)
+        #expect(c.origin == .atelier && c.action == .reseat && c.partKind == RealCase.PartKind.none && c.outcome == .fixed)
+        let diagnosis = try #require(engine.referenceDiagnosis(model: "iPhone15,4", signals: [.smcSensorWord(slot: 1, value: 0x200000)]))
+        #expect(c.matches(diagnosis))
+    }
+
     static func make(id: String, origin: RealCase.Origin = .mine, action: RealCase.Action = .reseat,
                      partKind: RealCase.PartKind = .none, outcome: RealCase.Outcome = .fixed) -> RealCase {
         RealCase(id: id, model: "iPhone15,4",
