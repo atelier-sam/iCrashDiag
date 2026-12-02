@@ -215,6 +215,14 @@ struct ScreenSnapshots {
                            to: out.appendingPathComponent("fenetre-cause-\(suffix).png"))
                 vm.show(.synthesis)
             }
+            // The sheet that records a real case (the cases themselves are on the synthesis page).
+            // WHY a set height: a Form takes all the height offered, and `render` offers
+            // 100 000 pt when asked for the natural height.
+            if let diagnosis = report.dominantDiagnosis, diagnosis.signal != nil,
+               let model = vm.crashLogs.first(where: { $0.diagnosis?.patternID == diagnosis.patternID })?.deviceModel {
+                try render(RecordCaseSheet(diagnosis: diagnosis, model: model), vm: vm, width: 480, height: 560,
+                           dark: dark, to: out.appendingPathComponent("fiche-cas-\(suffix).png"))
+            }
             // Every log of the phone, grouped by what they say.
             vm.show(.allLogs)
             try render(ContentView(), vm: vm, width: 1280, height: 860, dark: dark,
